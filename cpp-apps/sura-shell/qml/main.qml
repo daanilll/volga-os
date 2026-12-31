@@ -3,12 +3,17 @@ import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Item {
+QtObject {
     id: desktopRoot
-    Window {
+    property var desktopWin: Window {
         id: desktopWin
     title: "sura-desktop"
-    visibility: Window.FullScreen
+    width: Screen.width
+    height: Screen.height
+    x: 0
+    y: 0
+    visible: true
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
     color: "#0f1320"
 
     property string language: backend.language
@@ -142,14 +147,15 @@ Item {
 }
 
 // Top panel
-Window {
+property var panelWin: Window {
     id: panelWin
     title: "sura-panel"
     width: Screen.width
     height: 32
     x: 0
     y: 0
-    flags: Qt.FramelessWindowHint
+    visible: true
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "#1b2030"
 
     RowLayout {
@@ -190,7 +196,7 @@ Window {
 }
 
 // Launcher popup
-Window {
+property var launcher: Window {
     id: launcher
     title: "sura-launcher"
     width: 420
@@ -257,14 +263,15 @@ Window {
 }
 
 // Dock
-Window {
+property var dockWin: Window {
     id: dockWin
     title: "sura-dock"
     width: Math.min(Screen.width - 100, 600)
     height: 48
     x: (Screen.width - width) / 2
     y: Screen.height - 52
-    flags: Qt.FramelessWindowHint
+    visible: true
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "#1b2030"
 
     RowLayout {
