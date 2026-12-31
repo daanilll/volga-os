@@ -1,0 +1,4 @@
+# Hashes of file build rules.
+b6b52a9b95a84dc838d3fff95bd3a7ef CMakeFiles/sura-wm_autogen
+b6b52a9b95a84dc838d3fff95bd3a7ef CMakeFiles/sura-wm_autogen_timestamp_deps
+6e725445c2fa340ba0fcc39aa995b67f sura-wm_autogen/timestamp

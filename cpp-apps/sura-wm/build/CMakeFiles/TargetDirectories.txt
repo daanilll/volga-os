@@ -1,0 +1,9 @@
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/sura-wm.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/edit_cache.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/rebuild_cache.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/list_install_components.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/install.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/install/local.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/install/strip.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/sura-wm_autogen_timestamp_deps.dir
+/Users/danyay/hiko-os/cpp-apps/sura-wm/build/CMakeFiles/sura-wm_autogen.dir

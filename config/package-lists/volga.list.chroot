@@ -115,6 +115,19 @@ grub-efi-amd64-bin
 grub2-common
 dosfstools
 
+# Qt 6 runtime for C++ sura-wm (Stage 1)
+libqt6core6
+libqt6gui6
+libqt6widgets6
+libqt6qml6
+libqt6quick6
+qml6-module-qtquick
+qml6-module-qtquick-controls
+qml6-module-qtquick-layouts
+qml6-module-qtquick-window
+libxcb-ewmh2
+libxcb-icccm4
+
 # VolgaOS native Rust applications and Sura UI
 sura-wm
 sura-shell
