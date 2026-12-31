@@ -612,13 +612,7 @@ fn desk_refresh(st: &Rc<DeskState>) {
             "app" => "Double click to launch",
             _ => "Double click to open",
         }));
-        let img = if icon.icon.contains('/') {
-            icon_widget(&icon.icon, 48)
-        } else {
-            let im = Image::from_icon_name(&icon.icon);
-            im.set_pixel_size(48);
-            im
-        };
+        let img = icon_widget(&icon.icon, 48);
         img.set_halign(Align::Center);
         btn.append(&img);
         let lbl = Label::new(Some(&icon.label));
@@ -1222,13 +1216,7 @@ impl Shell {
             let h = GtkBox::new(Orientation::Horizontal, 10);
             h.set_margin_top(2);
             h.set_margin_bottom(2);
-            let icon = if app.icon.contains('/') {
-                icon_widget(&app.icon, 30)
-            } else {
-                let img = Image::from_icon_name(&app.icon);
-                img.set_pixel_size(30);
-                img
-            };
+            let icon = icon_widget(&app.icon, 30);
             h.append(&icon);
             let v = GtkBox::new(Orientation::Vertical, 0);
             v.set_hexpand(true);

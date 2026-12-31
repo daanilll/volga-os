@@ -1,5 +1,5 @@
 // Sura WM — lightweight reparenting X11 window manager for VolgaOS / Sura UI
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
@@ -162,6 +162,8 @@ struct Wm {
     backgrounds: Vec<Window>,
     drag: Option<Drag>,
     resize: Option<Resize>,
+    csd_saved: HashMap<Window, (i16, i16, u16, u16)>,
+    csd_maximized: HashSet<Window>,
     last_click: Option<(Window, Instant)>,
     super_press: Option<Instant>,
     super_used: bool,
@@ -850,6 +852,30 @@ impl Wm {
 
         if self.is_csd(client) {
             // Client-side decorations: let the app draw its own titlebar.
+            let geom = self.conn.get_geometry(client)?.reply()?;
+            let title = self.window_title(client);
+            let work_h = self.screen_h.saturating_sub(TOP_BAR + DOCK_H);
+            let (nx, ny, nw, nh) = if title.to_lowercase().contains("firefox") {
+                self.csd_saved.insert(client, (geom.x as i16, geom.y as i16, geom.width as u16, geom.height as u16));
+                self.csd_maximized.insert(client);
+                (0i16, TOP_BAR as i16, self.screen_w, work_h)
+            } else {
+                let mut w = geom.width.max(640) as u32;
+                let mut h = geom.height.max(420) as u32;
+                if w > self.screen_w as u32 * 8 / 10 { w = self.screen_w as u32 * 8 / 10; }
+                if h > work_h as u32 * 8 / 10 { h = work_h as u32 * 8 / 10; }
+                let x = (self.screen_w as i32 - w as i32) / 2;
+                let y = TOP_BAR as i32 + ((work_h as i32 - h as i32) / 2).max(0);
+                (x as i16, y as i16, w as u16, h as u16)
+            };
+            let _ = self.conn.configure_window(
+                client,
+                &ConfigureWindowAux::new()
+                    .x(nx as i32)
+                    .y(ny as i32)
+                    .width(nw as u32)
+                    .height(nh as u32),
+            );
             let _ = self.conn.map_window(client);
             self.conn.flush()?;
             return Ok(());
@@ -1346,6 +1372,103 @@ impl Wm {
             if data[0] == 3 {
                 if let Some(idx) = self.idx_of(e.window) {
                     self.minimize_idx(idx)?;
+                } else if self.csd_maximized.contains(&e.window) || true {
+                    // CSD clients (e.g. Firefox) handle their own minimize button.
+                    let _ = self.conn.unmap_window(e.window);
+                    self.conn.flush()?;
+                }
+            }
+        } else if e.type_ == self.atoms.net_wm_state {
+            let action = data[0];
+            let atoms = [data[1], data[2]];
+            let has_max = atoms.iter().any(|&a| a == self.atoms.net_wm_state_max_h || a == self.atoms.net_wm_state_max_v);
+            let has_hidden = atoms.iter().any(|&a| a == self.atoms.net_wm_state_hidden);
+            if has_max {
+                if let Some(idx) = self.idx_of(e.window) {
+                    let currently = self.windows[idx].maximized;
+                    let want = match action {
+                        1 => true,
+                        0 => false,
+                        2 => !currently,
+                        _ => currently,
+                    };
+                    if want != currently {
+                        self.toggle_maximize(idx)?;
+                    }
+                } else {
+                    let currently = self.csd_maximized.contains(&e.window);
+                    let want = match action {
+                        1 => true,
+                        0 => false,
+                        2 => !currently,
+                        _ => currently,
+                    };
+                    if want && !currently {
+                        if let Ok(g) = self.conn.get_geometry(e.window)?.reply() {
+                            self.csd_saved.insert(e.window, (g.x as i16, g.y as i16, g.width as u16, g.height as u16));
+                        }
+                        let work_h = self.screen_h.saturating_sub(TOP_BAR + DOCK_H);
+                        let _ = self.conn.configure_window(
+                            e.window,
+                            &ConfigureWindowAux::new()
+                                .x(0)
+                                .y(TOP_BAR as i32)
+                                .width(self.screen_w as u32)
+                                .height(work_h as u32),
+                        );
+                        self.csd_maximized.insert(e.window);
+                        let _ = self.conn.change_property32(
+                            PropMode::REPLACE,
+                            e.window,
+                            self.atoms.net_wm_state,
+                            AtomEnum::ATOM,
+                            &[self.atoms.net_wm_state_max_h, self.atoms.net_wm_state_max_v],
+                        );
+                    } else if !want && currently {
+                        if let Some((x, y, w, h)) = self.csd_saved.remove(&e.window) {
+                            let _ = self.conn.configure_window(
+                                e.window,
+                                &ConfigureWindowAux::new()
+                                    .x(x as i32)
+                                    .y(y as i32)
+                                    .width(w as u32)
+                                    .height(h as u32),
+                            );
+                        }
+                        self.csd_maximized.remove(&e.window);
+                        let _ = self.conn.change_property32(
+                            PropMode::REPLACE,
+                            e.window,
+                            self.atoms.net_wm_state,
+                            AtomEnum::ATOM,
+                            &[],
+                        );
+                    }
+                }
+            }
+            if has_hidden {
+                if let Some(idx) = self.idx_of(e.window) {
+                    if action != 0 {
+                        self.minimize_idx(idx)?;
+                    }
+                } else if action != 0 {
+                    let _ = self.conn.unmap_window(e.window);
+                    let _ = self.conn.change_property32(
+                        PropMode::REPLACE,
+                        e.window,
+                        self.atoms.net_wm_state,
+                        AtomEnum::ATOM,
+                        &[self.atoms.net_wm_state_hidden],
+                    );
+                } else {
+                    let _ = self.conn.map_window(e.window);
+                    let _ = self.conn.change_property32(
+                        PropMode::REPLACE,
+                        e.window,
+                        self.atoms.net_wm_state,
+                        AtomEnum::ATOM,
+                        &[],
+                    );
                 }
             }
         } else if e.type_ == self.atoms.net_wm_desktop {
@@ -1682,6 +1805,8 @@ fn main() -> Res<()> {
         backgrounds: Vec::new(),
         drag: None,
         resize: None,
+        csd_saved: HashMap::new(),
+        csd_maximized: HashSet::new(),
         last_click: None,
         super_press: None,
         super_used: false,
