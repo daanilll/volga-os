@@ -1,0 +1,136 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: "Inter", "Segoe UI", sans-serif; color: #E2E8F0; user-select: none; }
+#glass { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+
+#wallpaper {
+  position: fixed; inset: 0; z-index: 0;
+  background: radial-gradient(1200px 800px at 20% 10%, #1E293B 0%, #080C14 60%),
+              radial-gradient(900px 700px at 85% 80%, #0F172A 0%, #080C14 70%),
+              #080C14;
+}
+#wallpaper::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 85%);
+}
+#wallpaper::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(56,189,248,0.12) 0%, transparent 55%);
+}
+
+.beacon {
+  position: fixed; z-index: 5;
+  background: rgba(15,23,42,0.55);
+  border: 1px solid rgba(56,189,248,0.35);
+  border-radius: 16px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 10px 16px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.beacon-left { top: 16px; left: 16px; display: flex; align-items: center; gap: 12px; }
+.beacon-right { top: 16px; right: 16px; display: flex; align-items: center; gap: 14px; }
+.logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg,#38BDF8,#0EA5E9); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #080C14; font-size: 14px; }
+.beacon-title { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; color: #F0F6FC; }
+.clock { font-size: 20px; font-weight: 700; color: #F0F6FC; }
+.date { font-size: 11px; color: #94A3B8; }
+.status-icon { font-size: 16px; color: #38BDF8; }
+.lang-btn {
+  background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.5);
+  color: #F0F6FC; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.lang-btn:hover { background: rgba(56,189,248,0.25); }
+
+.desktop-icon {
+  position: absolute; width: 88px; height: 104px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px; border-radius: 12px; cursor: pointer;
+}
+.desktop-icon:hover { background: rgba(56,189,248,0.08); }
+.desktop-icon img { width: 48px; height: 48px; object-fit: contain; }
+.desktop-icon span { font-size: 12px; text-align: center; color: #E2E8F0; word-wrap: break-word; max-width: 84px; }
+
+/* dock */
+.dock {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+  background: rgba(15,23,42,0.6);
+  border: 1px solid rgba(56,189,248,0.4);
+  border-radius: 24px;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 20px rgba(56,189,248,0.15);
+}
+.dock button {
+  background: transparent; border: none; cursor: pointer; padding: 6px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; position: relative;
+}
+.dock button:hover { background: rgba(56,189,248,0.12); }
+.dock button img { width: 32px; height: 32px; object-fit: contain; }
+.dock .orbit-btn {
+  background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.6); border-radius: 16px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 8px; color: #F0F6FC; font-weight: 700; font-size: 13px;
+}
+.active-dot {
+  position: absolute; bottom: 2px; width: 6px; height: 6px; border-radius: 50%;
+  background: #FF9F1C; box-shadow: 0 0 8px #FF9F1C;
+}
+
+/* tooltip */
+.tooltip {
+  position: fixed; z-index: 20; pointer-events: none;
+  background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.5);
+  color: #F0F6FC; padding: 4px 10px; border-radius: 8px; font-size: 12px;
+  opacity: 0; transition: opacity .15s;
+}
+.tooltip.show { opacity: 1; }
+
+/* hub */
+.hub-overlay {
+  position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.35);
+}
+.hub-overlay.show { display: flex; }
+.hub-disk {
+  width: 460px; height: 460px; border-radius: 50%;
+  background: rgba(15,23,42,0.7);
+  border: 1px solid rgba(56,189,248,0.5);
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 0 60px rgba(56,189,248,0.25), inset 0 0 40px rgba(56,189,248,0.05);
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  padding-top: 30px;
+  animation: hubIn .25s ease-out;
+}
+@keyframes hubIn { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.hub-search {
+  width: 260px; height: 36px; border-radius: 18px;
+  background: rgba(8,12,20,0.7); border: 1px solid rgba(56,189,248,0.5);
+  color: #F0F6FC; padding: 0 14px; font-size: 13px; outline: none;
+}
+.hub-search::placeholder { color: #64748B; }
+.calc-result { color: #7DD3FC; font-size: 12px; margin-top: 6px; min-height: 16px; }
+.hub-app {
+  position: absolute; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  cursor: pointer;
+}
+.hub-app img { width: 36px; height: 36px; object-fit: contain; }
+.hub-app span { font-size: 10px; color: #E2E8F0; text-align: center; width: 76px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* lasso */
+.lasso {
+  position: fixed; z-index: 4; border: 1px solid #38BDF8; background: rgba(56,189,248,0.15);
+  pointer-events: none; display: none;
+}
+
+/* context menu */
+.ctxmenu {
+  position: fixed; z-index: 30; display: none;
+  background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.4);
+  border-radius: 12px; padding: 6px; min-width: 180px;
+  backdrop-filter: blur(18px);
+}
+.ctxmenu.show { display: block; }
+.ctxmenu div {
+  padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+}
+.ctxmenu div:hover { background: rgba(56,189,248,0.15); }

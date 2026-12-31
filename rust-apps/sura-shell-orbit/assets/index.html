@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>{{STYLE}}</style>
+</head>
+<body>
+<div id="wallpaper"></div>
+
+<div class="beacon beacon-left">
+  <div class="logo">V</div>
+  <div class="beacon-title">VolgaOS · Sura Orbit</div>
+</div>
+
+<div class="beacon beacon-right">
+  <span class="status-icon">📶</span>
+  <span class="status-icon">🔊</span>
+  <span id="battery" class="status-icon">🔋</span>
+  <div style="display:flex;flex-direction:column;align-items:flex-end;">
+    <div id="clock" class="clock">00:00</div>
+    <div id="date" class="date">01.01</div>
+  </div>
+  <button id="langBtn" class="lang-btn" onclick="setLang(lang==='ru'?'en':'ru')">RU</button>
+</div>
+
+<div id="desktop-icons"></div>
+
+<div id="lasso" class="lasso"></div>
+
+<div id="ctxmenu" class="ctxmenu"></div>
+
+<div id="dock" class="dock"></div>
+
+<div id="hub-overlay" class="hub-overlay" onclick="if(event.target===this) toggleHub()">
+  <div class="hub-disk">
+    <input id="hubSearch" class="hub-search" placeholder="Поиск" oninput="onSearchInput(this.value)">
+    <div id="calcResult" class="calc-result"></div>
+    <div id="hub-apps" style="position:relative;width:460px;height:360px;margin-top:10px;"></div>
+  </div>
+</div>
+
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+window.__APPS__ = {{APPS_JSON}};
+window.__DESKTOP__ = {{DESKTOP_JSON}};
+window.__BATTERY__ = {{BATTERY_JSON}};
+</script>
+<script>{{SCRIPT}}</script>
+<script>
+  // placeholder lang sync
+  const _origSetLang = setLang;
+  window.setLang = function(l){ lang = l; document.getElementById('langBtn').textContent = l.toUpperCase(); document.getElementById('hubSearch').placeholder = t('search'); renderDesktop(); renderHub(); };
+</script>
+</body>
+</html>
