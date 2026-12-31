@@ -71,6 +71,7 @@ public:
     Q_INVOKABLE void refreshDesktop();
     Q_INVOKABLE void refreshApps();
     Q_INVOKABLE void refreshWindows();
+    Q_INVOKABLE int appCount() const;
 
 signals:
     void languageChanged();

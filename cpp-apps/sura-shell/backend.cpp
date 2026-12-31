@@ -17,16 +17,29 @@ static QString resolveIconPath(const QString &icon) {
         if (QFile::exists(icon)) return icon;
         return icon;
     }
-    QStringList sizes = {"scalable","48x48","32x32","24x24","16x16","64x64","128x128"};
-    for (const QString &base : {QString("/usr/share/icons/hicolor"), QString("/usr/share/pixmaps")}) {
+    QStringList sizes = {"scalable","128x128","96x96","64x64","48x48","32x32","24x24","22x22","16x16"};
+    QStringList exts = {"svg","png","xpm"};
+    // Directories under /usr/share/icons plus pixmaps
+    QStringList roots;
+    roots << "/usr/share/pixmaps";
+    QDir iconsDir("/usr/share/icons");
+    for (const QString &theme : iconsDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        roots << "/usr/share/icons/" + theme;
+    }
+    for (const QString &base : roots) {
         for (const QString &size : sizes) {
-            for (const QString &ext : {"svg","png","xpm"}) {
+            for (const QString &ext : exts) {
                 QString p = base + "/" + size + "/apps/" + icon + "." + ext;
                 if (QFile::exists(p)) return p;
             }
         }
+        // some themes store directly in apps/
+        for (const QString &ext : exts) {
+            QString p = base + "/apps/" + icon + "." + ext;
+            if (QFile::exists(p)) return p;
+        }
     }
-    for (const QString &ext : {"svg","png","xpm"}) {
+    for (const QString &ext : exts) {
         QString p = "/usr/share/pixmaps/" + icon + "." + ext;
         if (QFile::exists(p)) return p;
     }
@@ -100,6 +113,8 @@ QVariant AppModel::data(const QModelIndex &index, int role) const {
 QHash<int,QByteArray> AppModel::roleNames() const {
     return {
         {NameRole, "name"},
+        {NameRuRole, "nameRu"},
+        {NameEnRole, "nameEn"},
         {IconRole, "icon"},
         {ExecRole, "exec"},
         {CategoriesRole, "categories"}
@@ -233,10 +248,14 @@ void Backend::refreshWindows() {
     loadWindows();
 }
 
+int Backend::appCount() const {
+    return m_apps->rowCount();
+}
+
 
 void Backend::loadDesktopIcons() {
     QVector<DesktopIcon> icons;
-    // Fixed desktop shortcuts
+    icons.push_back({"install", "Install VolgaOS", resolveIconPath("calamares"), "calamares", "app"});
     icons.push_back({"terminal", "VTerminal", resolveIconPath("vterminal"), "/usr/bin/vterminal", "app"});
     icons.push_back({"settings", "Settings", resolveIconPath("volga-settings"), "/usr/bin/volga-settings", "app"});
     icons.push_back({"firefox", "Firefox", resolveIconPath("firefox"), "/usr/bin/firefox", "app"});

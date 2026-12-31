@@ -5,6 +5,7 @@
 #include <QList>
 #include <QDebug>
 #include <QWindow>
+#include <QDebug>
 #include "backend.h"
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -50,8 +51,25 @@ int main(int argc, char *argv[]) {
         return -1;
     }
 
-    // Ensure the WM recognises the desktop window and sizes it to the screen.
-    setNetWmWindowType(QStringLiteral("sura-desktop"), "_NET_WM_WINDOW_TYPE_DESKTOP");
+    // Set _NET_WM_WINDOW_TYPE before mapping, then show.
+    XSetErrorHandler([](Display*, XErrorEvent*) -> int { return 0; });
+    Display *dpy = XOpenDisplay(nullptr);
+    if (dpy) {
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            WId xid = w->winId();
+            qDebug() << "window" << w->title() << "xid" << xid;
+            Atom netWmWindowType = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", 0);
+            const char *typeName = (w->title() == QStringLiteral("sura-desktop"))
+                                       ? "_NET_WM_WINDOW_TYPE_DESKTOP"
+                                       : "_NET_WM_WINDOW_TYPE_DOCK";
+            Atom desiredType = XInternAtom(dpy, typeName, 0);
+            XChangeProperty(dpy, xid, netWmWindowType, XA_ATOM, 32, PropModeReplace,
+                            reinterpret_cast<unsigned char *>(&desiredType), 1);
+            XFlush(dpy);
+            w->show();
+        }
+        XCloseDisplay(dpy);
+    }
 
     return app.exec();
 }

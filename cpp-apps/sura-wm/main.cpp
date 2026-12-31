@@ -24,8 +24,8 @@
 #include <string>
 #include <vector>
 
-static const int TOP_BAR = 32;
-static const int DOCK_H = 48;
+static const int TOP_BAR = 0;
+static const int DOCK_H = 68;
 static const int TITLE_H = 28;
 
 struct Client {
@@ -153,8 +153,8 @@ static void setCardinal(Window w, Atom prop, long value) {
 }
 
 static void setWorkarea() {
-    long work[4] = {0, TOP_BAR, g_sw, g_sh - TOP_BAR - DOCK_H};
-    if (work[3] < 100) work[3] = g_sh - TOP_BAR;
+    long work[4] = {0, 0, g_sw, g_sh - 68};
+    if (work[3] < 100) work[3] = g_sh;
     XChangeProperty(g_dpy, g_root, XInternAtom(g_dpy, "_NET_WORKAREA", False),
                     XA_CARDINAL, 32, PropModeReplace, (unsigned char *)work, 4);
 }
@@ -336,11 +336,33 @@ public:
             XFlush(m_dpy);
             return;
         }
-        if (isDesktopOrDock(w)) {
-            if (isDesktopOrDock(w)) {
-                XMoveResizeWindow(m_dpy, w, 0, 0, m_sw, m_sh);
+        // desktop window: full screen, bottom layer
+        Atom type = None;
+        int format = 0;
+        unsigned long nitems = 0, bytes = 0;
+        unsigned char *data = nullptr;
+        bool isDesktop = false, isDock = false;
+        if (XGetWindowProperty(m_dpy, w, a_net_wm_window_type, 0, 4, False,
+                               XA_ATOM, &type, &format, &nitems, &bytes, &data) == Success) {
+            if (data && nitems > 0) {
+                Atom *atoms = (Atom *)data;
+                for (unsigned long i = 0; i < nitems; i++) {
+                    if (atoms[i] == a_net_wm_window_type_desktop) isDesktop = true;
+                    if (atoms[i] == a_net_wm_window_type_dock) isDock = true;
+                }
             }
+            if (data) XFree(data);
+        }
+        if (isDesktop) {
+            XMoveResizeWindow(m_dpy, w, 0, 0, m_sw, m_sh);
             XMapWindow(m_dpy, w);
+            XLowerWindow(m_dpy, w);
+            XFlush(m_dpy);
+            return;
+        }
+        if (isDock) {
+            XMapWindow(m_dpy, w);
+            XRaiseWindow(m_dpy, w);
             XFlush(m_dpy);
             return;
         }
