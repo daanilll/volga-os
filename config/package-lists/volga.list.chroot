@@ -1,0 +1,127 @@
+# VolgaOS 1.0 Beta "Lada" — live system packages (Sura UI, pure X11/Rust)
+# Foreign desktop environments (COSMIC, XFCE, Plasma, GNOME) are intentionally not installed.
+
+# live system
+live-boot
+live-config
+live-config-systemd
+live-tools
+systemd-sysv
+dbus
+sudo
+locales
+user-setup
+ca-certificates
+
+# X11 base and tools
+xorg
+xinit
+# GPU drivers and firmware for real hardware (AMD/Intel/NVIDIA)
+firmware-linux
+firmware-linux-free
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-iwlwifi
+firmware-realtek
+firmware-mediatek
+firmware-atheros
+firmware-brcm80211
+firmware-libertas
+firmware-zd1211
+firmware-ti-connectivity
+firmware-qcom-soc
+firmware-sof-signed
+xserver-xorg-video-all
+xserver-xorg-video-amdgpu
+xserver-xorg-video-intel
+xserver-xorg-video-nouveau
+mesa-utils
+libgl1-mesa-dri
+mesa-vulkan-drivers
+x11-xserver-utils
+x11-xkb-utils
+xkb-data
+x11-apps
+# xcursorgen is shipped by x11-apps in Debian 13
+xdg-utils
+xdg-user-dirs
+desktop-file-utils
+shared-mime-info
+
+# Sura UI session: compositor, greeter, audio, hardware
+picom
+greetd
+pulseaudio
+pipewire-pulse
+network-manager
+wpasupplicant
+wireless-tools
+ethtool
+bluez
+bluez-firmware
+bluez-tools
+blueman
+libspa-0.2-bluetooth
+rfkill
+upower
+playerctl
+brightnessctl
+scrot
+xclip
+alsa-utils
+
+# build / runtime libraries required by Sura UI and native apps
+libgtk-4-dev
+libadwaita-1-dev
+libvte-2.91-gtk4-dev
+libx11-dev
+libpam0g-dev
+librsvg2-bin
+
+# fonts and icon themes
+fonts-inter
+fonts-jetbrains-mono
+papirus-icon-theme
+hicolor-icon-theme
+adwaita-icon-theme
+librsvg2-common
+gsettings-desktop-schemas
+
+# system helpers
+udisks2
+polkitd
+libnotify-bin
+dunst
+pkexec
+dkms
+r8168-dkms
+
+# browser
+firefox-esr
+
+# installer
+calamares
+calamares-settings-debian
+
+# boot splash
+plymouth
+plymouth-label
+
+# target bootloader packages (used by the installer)
+grub-pc-bin
+grub-efi-amd64-bin
+grub2-common
+dosfstools
+
+# VolgaOS native Rust applications and Sura UI
+sura-wm
+sura-shell
+sura-ui
+vterminal
+volga-files
+volga-settings
+volga-monitor
+volga-notes
+volzhskiy-ota

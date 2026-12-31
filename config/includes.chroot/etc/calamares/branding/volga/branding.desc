@@ -1,0 +1,42 @@
+# VolgaOS 1.0 Beta "Lada" — Calamares branding: River Glass / «Волжское стекло»
+---
+componentName:   volga
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,660px
+windowPlacement: center
+
+strings:
+    productName:         VolgaOS
+    shortProductName:    VolgaOS
+    version:             1.0 Beta
+    shortVersion:        1.0
+    versionedName:       VolgaOS 1.0 Beta «Lada»
+    shortVersionedName:  VolgaOS 1.0 Beta
+    bootloaderEntryName: VolgaOS
+    productUrl:          https://volgaos.example/
+    supportUrl:          https://volgaos.example/
+    knownIssuesUrl:      https://volgaos.example/issues
+    releaseNotesUrl:     https://volgaos.example/releases/1.0
+    donateUrl:           https://volgaos.example/
+
+# left column: River Glass QML sidebar (calamares-sidebar.qml)
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "volga-logo.png"
+    productIcon:         "volga-logo.png"
+    productWelcome:      "volga-welcome.png"
+    productWallpaper:    "calamares-bg.png"
+
+slideshow:               "show.qml"
+
+style:
+   SidebarBackground:    "#071a33"
+   SidebarText:          "#e6f4ff"
+   SidebarTextCurrent:   "#ffffff"
+   SidebarBackgroundCurrent: "#1d4ed8"
+
+slideshowAPI: 2

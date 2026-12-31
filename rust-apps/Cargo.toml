@@ -1,0 +1,4 @@
+[workspace]
+members = ["sura-wm", "sura-shell", "sura-ui"]
+exclude = ["vterminal", "volga-files", "volga-monitor", "volga-notes", "volga-settings", "volzhskiy-ota"]
+resolver = "2"

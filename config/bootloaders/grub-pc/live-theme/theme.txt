@@ -1,0 +1,57 @@
+# VolgaOS 1.0 Beta «Lada» — GRUB2 theme
+
+desktop-image: "../splash.png"
+desktop-color: "#060d1c"
+title-text: ""
+message-font: "Volga Sans Regular 16"
+message-color: "#cfe6ff"
+terminal-font: "Volga Sans Regular 16"
+terminal-left: "12%"
+terminal-top: "16%"
+terminal-width: "76%"
+terminal-height: "64%"
+
+# boot menu
++ boot_menu {
+    left = 64
+    top = 236
+    width = 560
+    height = 372
+    item_height = 46
+    item_padding = 14
+    item_spacing = 8
+    icon_width = 0
+    icon_height = 0
+    item_font = "Volga Sans Regular 18"
+    item_color = "#cfe6ff"
+    selected_item_font = "Volga Sans Bold 18"
+    selected_item_color = "#ffffff"
+    selected_item_pixmap_style = "select_*.png"
+}
+
+# timeout bar
++ progress_bar {
+    id = "__timeout__"
+    left = 64
+    top = 648
+    width = 440
+    height = 6
+    fg_color = "#38bdf8"
+    bg_color = "#12294a"
+    border_color = "#12294a"
+    text_color = "#cfe6ff"
+    font = "Volga Sans Regular 16"
+    text = ""
+}
+
+# hint
++ label {
+    left = 64
+    top = 688
+    width = 560
+    height = 24
+    text = "Выберите пункт и нажмите Enter"
+    align = "left"
+    color = "#8fb3d9"
+    font = "Volga Sans Regular 16"
+}

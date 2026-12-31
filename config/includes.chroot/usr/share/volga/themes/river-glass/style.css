@@ -1,0 +1,130 @@
+/* Volga UI 0.1 Beta — River Glass / «Волжское стекло» top islands */
+
+* {
+  font-family: "Inter", "DejaVu Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  color: #e6f4ff;
+}
+
+window#waybar {
+  background: transparent;
+  background-color: transparent;
+  color: #e6f4ff;
+}
+
+/* The three floating glass capsules */
+#left,
+#center,
+#right {
+  background-color: rgba(7, 22, 44, 0.60);
+  border: 1px solid rgba(94, 234, 212, 0.34);
+  border-radius: 999px;
+  padding: 0 10px;
+  margin: 0 2px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42),
+              inset 0 1px 0 rgba(255, 255, 255, 0.07),
+              inset 0 0 18px rgba(45, 212, 191, 0.07);
+}
+
+/* Modules inside capsules stay flat */
+#image,
+#wlr-taskbar,
+#clock,
+#mpris,
+#network,
+#pulseaudio,
+#battery,
+#custom-settings {
+  background: transparent;
+  padding: 0 9px;
+  margin: 0;
+  color: #e6f4ff;
+}
+
+/* Launcher logo button */
+#image {
+  padding: 0 6px 0 4px;
+}
+
+#image:hover {
+  background: rgba(45, 212, 191, 0.16);
+  border-radius: 999px;
+}
+
+/* Active window title */
+#wlr-taskbar button {
+  background: transparent;
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin: 3px 2px;
+  color: #bfe3f5;
+  box-shadow: none;
+  border: 1px solid transparent;
+}
+
+#wlr-taskbar button.active {
+  background: rgba(45, 212, 191, 0.18);
+  border: 1px solid rgba(94, 234, 212, 0.38);
+  color: #ffffff;
+}
+
+#wlr-taskbar button:hover {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+#clock {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.4px;
+  color: #f2fdff;
+}
+
+#mpris {
+  color: #7fe9e0;
+  font-size: 12px;
+}
+
+#network,
+#pulseaudio,
+#battery {
+  color: #cfe7fa;
+  font-size: 12px;
+}
+
+#battery.warning {
+  color: #fbbf24;
+}
+
+#battery.critical {
+  color: #fb7185;
+}
+
+#custom-settings {
+  font-size: 16px;
+  padding: 0 10px 0 8px;
+  color: #7fe9e0;
+}
+
+#custom-settings:hover {
+  background: rgba(45, 212, 191, 0.18);
+  border-radius: 999px;
+  color: #ffffff;
+}
+
+#network:hover,
+#pulseaudio:hover,
+#battery:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-radius: 999px;
+}
+
+tooltip {
+  background: rgba(7, 22, 44, 0.92);
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 14px;
+  color: #e6f4ff;
+}

@@ -1,0 +1,3 @@
+Package: *
+Pin: release n=trixie-security
+Pin-Priority: 990

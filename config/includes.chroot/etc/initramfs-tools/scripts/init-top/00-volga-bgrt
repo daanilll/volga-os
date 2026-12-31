@@ -1,0 +1,47 @@
+#!/bin/sh
+# Copy the firmware BGRT logo and its screen offsets into the Volga Plymouth
+# theme before plymouthd starts, so the theme can show the vendor logo.
+
+PREREQ=""
+
+prereqs()
+{
+	echo "${PREREQ}"
+}
+
+case "${1}" in
+	prereqs)
+		prereqs
+		exit 0
+		;;
+esac
+
+THEME="/usr/share/plymouth/themes/volga"
+BGRT="/sys/firmware/acpi/bgrt"
+
+[ -d "${THEME}" ] || exit 0
+
+if [ -r "${BGRT}/image" ]; then
+	cat "${BGRT}/image" > "${THEME}/bgrt.bmp" 2>/dev/null \
+		|| rm -f "${THEME}/bgrt.bmp"
+fi
+
+if [ -r "${THEME}/bgrt.bmp" ] && [ -r "${THEME}/volga.script" ]; then
+	x="$(cat "${BGRT}/xoffset" 2>/dev/null)"
+	y="$(cat "${BGRT}/yoffset" 2>/dev/null)"
+	case "${x}" in ''|*[!0-9]*) x=-1 ;; esac
+	case "${y}" in ''|*[!0-9]*) y=-1 ;; esac
+
+	tmp="${THEME}/volga.script.tmp"
+	while IFS= read -r line; do
+		case "${line}" in
+			"bgrt_x = "*) printf 'bgrt_x = %s;\n' "${x}" ;;
+			"bgrt_y = "*) printf 'bgrt_y = %s;\n' "${y}" ;;
+			*) printf '%s\n' "${line}" ;;
+		esac
+	done < "${THEME}/volga.script" > "${tmp}" \
+		&& cat "${tmp}" > "${THEME}/volga.script" \
+		&& rm -f "${tmp}"
+fi
+
+exit 0

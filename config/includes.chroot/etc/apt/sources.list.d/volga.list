@@ -1,0 +1,2 @@
+deb [signed-by=/usr/share/keyrings/volga-archive-keyring.gpg] https://daanilll.github.io/v_ups lada main
+deb [signed-by=/usr/share/keyrings/volga-archive-keyring.gpg] https://daanilll.github.io/v_ups universal main

@@ -1,0 +1,282 @@
+/* VolgaOS 1.0 Beta — Calamares stylesheet: River Glass / «Волжское стекло» */
+
+* {
+    font-family: "Inter", "DejaVu Sans", sans-serif;
+    font-size: 10pt;
+    color: #e6f4ff;
+}
+
+QWidget {
+    selection-background-color: #0e7490;
+    selection-color: #ffffff;
+}
+
+#mainApp {
+    background-color: transparent;
+}
+
+/* ---- inputs / cards ---- */
+QLineEdit,
+QComboBox,
+QSpinBox,
+QDoubleSpinBox,
+QTextEdit,
+QPlainTextEdit,
+QListView,
+QTreeView,
+QTableView {
+    background-color: rgba(5, 16, 34, 0.72);
+    border: 1px solid rgba(94, 234, 212, 0.28);
+    border-radius: 14px;
+    padding: 7px 12px;
+    color: #f2fdff;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus {
+    border: 1px solid #5eead4;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 26px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #0a1d38;
+    border: 1px solid rgba(94, 234, 212, 0.38);
+    border-radius: 12px;
+    padding: 4px;
+    outline: none;
+}
+
+QListView::item,
+QTableView::item,
+QTreeView::item {
+    border-radius: 8px;
+    padding: 4px 6px;
+}
+
+QListView::item:selected,
+QTableView::item:selected,
+QTreeView::item:selected {
+    background-color: rgba(45, 212, 191, 0.28);
+    color: #ffffff;
+}
+
+/* ---- cards (16–20px rounded glass) ---- */
+QGroupBox {
+    background-color: rgba(8, 24, 48, 0.58);
+    border: 1px solid rgba(94, 234, 212, 0.24);
+    border-radius: 18px;
+    margin-top: 16px;
+    padding: 16px 14px 14px 14px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 18px;
+    padding: 0 8px;
+    color: #7fe9e0;
+    background-color: transparent;
+}
+
+QFrame[frameShape="4"],
+QFrame[frameShape="5"],
+QFrame[frameShape="6"] {
+    background-color: transparent;
+    border: 1px solid rgba(94, 234, 212, 0.18);
+    border-radius: 14px;
+}
+
+/* ---- buttons: glass pills ---- */
+QPushButton {
+    background-color: rgba(12, 40, 70, 0.78);
+    border: 1px solid rgba(94, 234, 212, 0.32);
+    border-radius: 18px;
+    padding: 8px 18px;
+    color: #eaffff;
+    font-weight: 600;
+    min-height: 22px;
+}
+
+QPushButton:hover {
+    background-color: rgba(20, 78, 108, 0.90);
+    border: 1px solid #5eead4;
+}
+
+QPushButton:pressed {
+    background-color: #0d9488;
+}
+
+QPushButton:disabled {
+    color: #6b86a6;
+    border: 1px solid rgba(94, 234, 212, 0.12);
+    background-color: rgba(10, 26, 48, 0.45);
+}
+
+/* glowing turquoise primary navigation button */
+QPushButton#view-button-next {
+    background-color: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                      stop: 0 #0d9488, stop: 1 #1d8fe0);
+    border: 1px solid #7fe9e0;
+    border-radius: 20px;
+    color: #ffffff;
+    font-weight: 700;
+    padding: 9px 28px;
+    min-height: 24px;
+}
+
+QPushButton#view-button-next:hover {
+    background-color: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                      stop: 0 #14b8a6, stop: 1 #38bdf8);
+    border: 1px solid #ccfbf1;
+}
+
+QPushButton#view-button-next:disabled {
+    background-color: rgba(13, 70, 86, 0.55);
+    border: 1px solid rgba(94, 234, 212, 0.22);
+    color: #8fb6c9;
+}
+
+QPushButton#view-button-back {
+    background-color: rgba(8, 28, 54, 0.72);
+    border: 1px solid rgba(94, 234, 212, 0.30);
+    border-radius: 20px;
+    padding: 9px 24px;
+    min-height: 24px;
+}
+
+QPushButton#view-button-cancel {
+    background-color: transparent;
+    border: 1px solid rgba(148, 190, 220, 0.28);
+    border-radius: 20px;
+    color: #b9d4ef;
+    padding: 9px 22px;
+    min-height: 24px;
+}
+
+QPushButton#view-button-cancel:hover {
+    background-color: rgba(251, 113, 133, 0.18);
+    border: 1px solid #fb7185;
+    color: #ffffff;
+}
+
+QPushButton#aboutButton,
+QPushButton#debugButton {
+    background-color: transparent;
+    border: none;
+    color: #9fc3e8;
+    padding: 4px 8px;
+    border-radius: 12px;
+}
+
+/* ---- checks, radios, sliders, progress ---- */
+QCheckBox,
+QRadioButton {
+    color: #e6f4ff;
+    spacing: 8px;
+}
+
+QCheckBox::indicator,
+QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    background-color: rgba(5, 16, 34, 0.8);
+}
+
+QRadioButton::indicator {
+    border-radius: 9px;
+}
+
+QCheckBox::indicator:checked,
+QRadioButton::indicator:checked {
+    background-color: #14b8a6;
+    border: 1px solid #99f6e4;
+}
+
+QProgressBar {
+    background-color: rgba(5, 16, 34, 0.72);
+    border: 1px solid rgba(94, 234, 212, 0.28);
+    border-radius: 10px;
+    text-align: center;
+    color: #f2fdff;
+    height: 20px;
+}
+
+QProgressBar::chunk {
+    background-color: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                      stop: 0 #0d9488, stop: 1 #22d3ee);
+    border-radius: 9px;
+}
+
+QSlider::groove:horizontal {
+    height: 6px;
+    background: rgba(5, 16, 34, 0.8);
+    border-radius: 3px;
+}
+
+QSlider::sub-page:horizontal {
+    background-color: #14b8a6;
+    border-radius: 3px;
+}
+
+QSlider::handle:horizontal {
+    width: 16px;
+    height: 16px;
+    margin: -6px 0;
+    border-radius: 8px;
+    background-color: #99f6e4;
+    border: 1px solid #0d9488;
+}
+
+/* ---- scrollbars ---- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 4px 0;
+}
+
+QScrollBar::handle:vertical {
+    background-color: rgba(94, 234, 212, 0.38);
+    border-radius: 5px;
+    min-height: 30px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: rgba(94, 234, 212, 0.62);
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: transparent;
+    height: 0;
+}
+
+/* ---- tooltips / dialogs ---- */
+QToolTip {
+    background-color: rgba(7, 22, 44, 0.95);
+    color: #e6f4ff;
+    border: 1px solid rgba(94, 234, 212, 0.38);
+    border-radius: 10px;
+    padding: 5px 8px;
+}
+
+QMessageBox,
+QDialog {
+    background-color: #071a33;
+}
+
+QLabel a {
+    color: #5eead4;
+}

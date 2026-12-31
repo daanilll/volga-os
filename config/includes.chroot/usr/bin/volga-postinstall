@@ -1,0 +1,23 @@
+#!/bin/sh
+# VolgaOS post-install configuration (run by Calamares in the target system)
+U=$(awk -F: '$3>=1000 && $3<65534 {print $1; exit}' /etc/passwd)
+[ -n "$U" ] || U=volga
+mkdir -p /etc/greetd
+cat > /etc/greetd/config.toml <<EOT
+[terminal]
+vt = 1
+
+[default_session]
+command = "startx /usr/bin/sura-session"
+user = "$U"
+
+[initial_session]
+command = "startx /usr/bin/sura-session"
+user = "$U"
+EOT
+ln -sf /lib/systemd/system/greetd.service /etc/systemd/system/display-manager.service
+systemctl enable greetd.service >/dev/null 2>&1 || true
+printf 'LANG=ru_RU.UTF-8\n' > /etc/locale.conf
+printf 'LANG=ru_RU.UTF-8\n' > /etc/default/locale
+chmod 0755 /usr/bin/sura-session /usr/bin/sura-wm /usr/bin/volga-postinstall 2>/dev/null || true
+exit 0

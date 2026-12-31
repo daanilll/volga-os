@@ -1,0 +1,6 @@
+#!/bin/sh
+# Clean VolgaOS build artifacts
+set -e
+cd "$(dirname "$0")/.."
+
+# lb clean is invoked by live-build itself; avoid recursion here.

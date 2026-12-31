@@ -1,0 +1,21 @@
+#!/bin/sh
+# Install one downloaded VolgaOS OTA package. Called through pkexec.
+set -e
+
+if [ "$(id -u)" != "0" ]; then
+    echo "volga-ota-install: root privileges required" >&2
+    exit 1
+fi
+
+FILE="$1"
+case "$FILE" in
+    /tmp/*.deb) ;;
+    *) echo "volga-ota-install: package must be in /tmp" >&2; exit 1 ;;
+esac
+
+if [ ! -f "$FILE" ]; then
+    echo "volga-ota-install: missing package $FILE" >&2
+    exit 1
+fi
+
+DEBIAN_FRONTEND=noninteractive dpkg -i "$FILE"

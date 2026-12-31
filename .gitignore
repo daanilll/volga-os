@@ -1,0 +1,21 @@
+# Heavy build artifacts
+chroot/
+.build/
+cache/
+binary/
+*.iso
+*.iso.zsync
+*.packages
+*.files
+rust-apps/**/target/
+*.deb
+
+# Logs and temporary
+*.log
+binary.modified_timestamps
+volga-os-*.contents
+
+# Cloud / local tooling state
+.cloud-attachments/
+.freebuff/
+vrbomba/v_ups/

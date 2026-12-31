@@ -1,0 +1,105 @@
+/* Sura UI common dark theme for all VolgaOS apps */
+window, .background, dialog, messagedialog {
+  background-image: none;
+  background-color: #0D1322;
+  color: #EAF1FF;
+}
+headerbar, .titlebar, toolbar {
+  background-color: #0D1322;
+  background-image: none;
+  border-bottom: 1px solid rgba(88, 130, 250, 0.25);
+  box-shadow: none;
+  color: #F8FAFC;
+  min-height: 44px;
+}
+button {
+  background-image: none;
+  background-color: #162035;
+  border: 1px solid rgba(88, 130, 250, 0.35);
+  border-radius: 10px;
+  color: #EAF1FF;
+  box-shadow: none;
+  padding: 6px 10px;
+  min-height: 22px;
+}
+button > label { color: #EAF1FF; background-color: transparent; }
+button:hover { background-color: #1E2D4F; border-color: #5882FA; }
+button:active, button:checked { background-color: #5882FA; color: #FFFFFF; border-color: #5882FA; }
+button:disabled { background-color: #111A2C; color: #6F819F; border-color: rgba(88,130,250,0.12); }
+button.flat, button.flat:hover { background-color: transparent; border: none; box-shadow: none; }
+button.flat:hover { background-color: rgba(88, 130, 250, 0.20); }
+button.suggested-action { background-color: #5882FA; border-color: #5882FA; color: #FFFFFF; font-weight: 600; }
+button.suggested-action:hover { background-color: #6E93FF; }
+button.destructive-action { background-color: #B43A4A; border-color: #D95366; color: #FFFFFF; }
+button.destructive-action:hover { background-color: #D95366; }
+entry, spinbutton, combobox, combobox button, dropdown, dropdown button, searchbar, .searchbar {
+  background-image: none;
+  background-color: #101A2E;
+  border: 1px solid rgba(88, 130, 250, 0.35);
+  border-radius: 10px;
+  color: #EAF1FF;
+  box-shadow: none;
+  caret-color: #EAF1FF;
+}
+entry:focus, spinbutton:focus, combobox:focus { border-color: #5882FA; }
+entry placeholder, entry text placeholder { color: #7F90AE; }
+spinbutton button { padding: 2px 6px; border: none; background-color: transparent; }
+textview, textview > text, .view, list, listbox, flowbox, treeview, iconview {
+  background-color: #101A2E;
+  color: #EAF1FF;
+}
+textview > text { background-color: #101A2E; }
+scrolledwindow { background-color: transparent; border: none; }
+listbox { background-color: #101A2E; border-radius: 12px; }
+listbox > row { padding: 6px 8px; border-radius: 9px; color: #EAF1FF; }
+listbox > row:hover { background-color: rgba(88, 130, 250, 0.14); }
+listbox > row:selected { background-color: rgba(88, 130, 250, 0.32); color: #FFFFFF; }
+.card, .sura-card {
+  background-color: #162035;
+  border: 1px solid rgba(88, 130, 250, 0.22);
+  border-radius: 14px;
+  padding: 12px;
+  color: #EAF1FF;
+}
+.section-title { font-size: 16px; font-weight: 700; color: #F8FAFC; }
+.page-title { font-size: 22px; font-weight: 700; color: #F8FAFC; }
+.muted { color: #9FB0D0; font-size: 11px; }
+.accent { color: #5882FA; }
+.danger { color: #FF7A8A; }
+progressbar trough { background-color: #101A2E; border-radius: 6px; min-height: 8px; }
+progressbar progress { background-color: #5882FA; border-radius: 6px; min-height: 8px; }
+scale trough { background-color: #101A2E; border-radius: 4px; min-height: 6px; }
+scale highlight { background-color: #5882FA; border-radius: 4px; }
+scale slider { background-color: #F8FAFC; border: 2px solid #5882FA; border-radius: 999px; min-width: 14px; min-height: 14px; }
+switch { background-color: #162035; border: 1px solid rgba(88,130,250,0.35); }
+switch:checked { background-color: #5882FA; border-color: #5882FA; }
+switch slider { background-color: #F8FAFC; }
+popover > contents, popover.background > contents, menu, .menu, dropdown popover > contents {
+  background-color: #0D1322;
+  color: #EAF1FF;
+  border: 1px solid rgba(88, 130, 250, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+}
+popover button { background-color: transparent; border: none; padding: 8px 14px; border-radius: 8px; }
+popover button:hover { background-color: rgba(88, 130, 250, 0.24); }
+notebook, notebook > stack { background-color: #0D1322; }
+notebook > header { background-color: #0D1322; border-color: rgba(88, 130, 250, 0.25); }
+notebook > header tab { background-color: #101A2E; color: #AFC0DF; border-radius: 8px 8px 0 0; padding: 5px 8px; margin: 2px; }
+notebook > header tab:checked { background-color: #162035; color: #FFFFFF; border-bottom: 2px solid #5882FA; }
+checkbutton, radiobutton { color: #EAF1FF; }
+tooltip, tooltip.background { background-color: #162035; color: #EAF1FF; border: 1px solid rgba(88, 130, 250, 0.5); border-radius: 8px; }
+scrollbar slider { background-color: rgba(88, 130, 250, 0.45); border-radius: 6px; min-width: 6px; min-height: 6px; }
+scrollbar { background-color: transparent; }
+/* Priority badges for OTA patches */
+.level-badge { border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; min-height: 18px; }
+.level-badge.level-1 { background-color: rgba(148, 163, 184, 0.22); color: #CBD5E1; border: 1px solid rgba(148, 163, 184, 0.55); }
+.level-badge.level-2 { background-color: #5882FA; color: #FFFFFF; border: 1px solid #5882FA; }
+.level-badge.level-3 { background-color: rgba(20, 184, 166, 0.22); color: #5EEAD4; border: 1px solid rgba(45, 212, 191, 0.7); }
+.level-badge.level-4 { background-color: rgba(245, 158, 11, 0.22); color: #FBBF24; border: 1px solid rgba(251, 191, 36, 0.8); }
+.level-badge.level-5 { background-color: #EF4444; color: #FFFFFF; border: 1px solid #F87171; }
+.patch-row { padding: 4px 6px; border-radius: 8px; border: 1px solid transparent; }
+.patch-row.patch-important { background-color: rgba(245, 158, 11, 0.10); border-color: rgba(251, 191, 36, 0.55); }
+.patch-row.patch-urgent { background-color: rgba(239, 68, 68, 0.13); border-color: rgba(248, 113, 113, 0.75); }
+.installed-status { color: #4ADE80; font-size: 11px; font-weight: 600; }
+.auto-status { color: #5EEAD4; font-size: 11px; font-weight: 700; }

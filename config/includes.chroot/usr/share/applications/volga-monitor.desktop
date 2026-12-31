@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Monitor
+Exec=/usr/bin/volga-monitor
+Type=Application
+Terminal=false
+Icon=volga-monitor
+Categories=System;Monitor;

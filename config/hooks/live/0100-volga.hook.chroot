@@ -1,0 +1,154 @@
+#!/bin/sh
+# VolgaOS 1.0 Beta "Lada" — chroot hook: Sura UI defaults, branding, permissions
+set -e
+
+# Sura UI and helper permissions
+chmod 0755 /usr/bin/sura-session /usr/bin/sura-wm /usr/bin/sura-shell /usr/bin/sura-ui 2>/dev/null || true
+chmod 0755 /usr/bin/calamares-install-debian 2>/dev/null || true
+
+# live session: the live user can start the installer without a password prompt
+echo 'volga ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/live-volga
+chmod 0440 /etc/sudoers.d/live-volga
+
+# greetd autologin into the Sura UI X11 session as volga
+mkdir -p /etc/greetd
+cat > /etc/greetd/config.toml <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "startx /usr/bin/sura-session"
+user = "volga"
+
+[initial_session]
+command = "startx /usr/bin/sura-session"
+user = "volga"
+EOF
+rm -f /etc/greetd/cosmic-greeter.toml
+
+# greetd is the display manager; disable the old COSMIC greeter if present
+rm -f /etc/systemd/system/display-manager.service
+ln -sf /lib/systemd/system/greetd.service /etc/systemd/system/display-manager.service
+systemctl disable cosmic-greeter-daemon.service 2>/dev/null || true
+systemctl mask cosmic-greeter-daemon.service 2>/dev/null || true
+systemctl enable greetd.service 2>/dev/null || true
+
+# allow the live user to start Xorg from greetd
+mkdir -p /etc/X11
+cat > /etc/X11/Xwrapper.config <<'EOF'
+allowed_users=anybody
+needs_root_rights=yes
+EOF
+
+# only Sura UI session files; remove foreign DE session entries
+rm -f /usr/share/wayland-sessions/cosmic.desktop /usr/share/wayland-sessions/labwc.desktop
+rm -f /usr/share/xsessions/cosmic.desktop /usr/share/xsessions/xfce.desktop /usr/share/xsessions/plasma.desktop /usr/share/xsessions/gnome.desktop
+
+# ensure Russian locale for installer and desktop
+for loc in ru_RU.UTF-8 en_US.UTF-8; do
+	grep -q "^$loc UTF-8" /etc/locale.gen 2>/dev/null || echo "$loc UTF-8" >> /etc/locale.gen
+	sed -i "s/^# *$loc UTF-8/$loc UTF-8/" /etc/locale.gen 2>/dev/null || true
+done
+printf 'LANG=ru_RU.UTF-8\n' > /etc/locale.conf
+printf 'LANG=ru_RU.UTF-8\n' > /etc/default/locale
+locale-gen ru_RU.UTF-8 en_US.UTF-8 2>/dev/null || true
+
+# default cursor theme: Sura Cursor
+mkdir -p /usr/share/icons/default
+cat > /usr/share/icons/default/index.theme <<'EOF'
+[Icon Theme]
+Name=Default
+Inherits=Sura-Cursor
+EOF
+
+# fonts and icon caches
+fc-cache -f >/dev/null 2>&1 || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+gtk-update-icon-cache -f /usr/share/icons/Sura-Cursor >/dev/null 2>&1 || true
+update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+
+# rebuild initramfs with the VolgaOS Plymouth theme (larger title font)
+chmod 0755 /etc/initramfs-tools/scripts/init-top/00-volga-bgrt 2>/dev/null || true
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+	plymouth-set-default-theme -R volga || true
+fi
+
+# clean old desktop-environment defaults from user skeletons/homes
+rm -rf /etc/skel/.config/cosmic /etc/skel/.config/xfce4 2>/dev/null || true
+rm -rf /home/volga/.config/cosmic /home/volga/.config/xfce4 2>/dev/null || true
+rm -rf /home/volga/.cache 2>/dev/null || true
+
+# disable live-config's startx on tty1 so greetd can own the session
+rm -f /etc/profile.d/zz-live-config_xinit.sh
+
+# refresh CA certificates
+update-ca-certificates >/dev/null 2>&1 || true
+
+# Enable NetworkManager and bluetooth autostart
+systemctl enable NetworkManager.service 2>/dev/null || true
+systemctl enable bluetooth.service 2>/dev/null || true
+
+# rfkill unblock all at live session start
+mkdir -p /etc/systemd/system
+cat > /etc/systemd/system/rfkill-unblock.service <<'EOF'
+[Unit]
+Description=Unblock rfkill
+After=systemd-modules-load.service
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rfkill unblock all
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable rfkill-unblock.service 2>/dev/null || true
+/usr/sbin/rfkill unblock all 2>/dev/null || true
+
+# Firefox as default browser
+if command -v firefox-esr >/dev/null 2>&1; then
+    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/firefox-esr 200 2>/dev/null || true
+    update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true
+fi
+
+# Install broadcom-sta-dkms (patched for kernel 7.3.8)
+if ! dkms status 2>/dev/null | grep -q 'broadcom-sta'; then
+    cd /tmp
+    apt-get download broadcom-sta-dkms 2>/dev/null || true
+    if ls /tmp/broadcom-sta-dkms_*.deb >/dev/null 2>&1; then
+        dpkg --unpack /tmp/broadcom-sta-dkms_*.deb 2>/dev/null || true
+        if [ -d /usr/src/broadcom-sta-6.30.223.271 ]; then
+            sed -i 's/^#include <linux\/delay.h>/#include <linux\/delay.h>\n#include <linux\/string.h>/' /usr/src/broadcom-sta-6.30.223.271/src/shared\/linux_osl.c 2>/dev/null || true
+            sed -i 's/^#include <linux\/delay.h>/#include <linux\/delay.h>\n#include <linux\/string.h>/' /usr/src/broadcom-sta-6.30.223.271/src/wl\/sys\/wl_linux.c 2>/dev/null || true
+            sed -i 's/^#include <linux\/pci_ids.h>/#include <linux\/pci_ids.h>\nextern char *osl_strncpy(char *d, const char *s, unsigned int n);/' /usr/src/broadcom-sta-6.30.223.271/src/wl\/sys\/wl_linux.c 2>/dev/null || true
+            python3 - 2>/dev/null <<'PY'
+import re
+p='/usr/src/broadcom-sta-6.30.223.271/src/shared/linux_osl.c'
+try:
+    s=open(p).read()
+    old='''char*
+osl_strncpy(char *d, const char *s, uint n)
+{
+\treturn (strncpy(d, s, n));
+}'''
+    new='''char*
+osl_strncpy(char *d, const char *s, uint n)
+{
+\tuint i;
+\tfor (i = 0; i < n && s[i]; i++) d[i] = s[i];
+\tfor (; i < n; i++) d[i] = 0;
+\treturn d;
+}'''
+    if old in s: s=s.replace(old,new)
+    open(p,'w').write(s)
+except Exception:
+    pass
+PY
+            # replace strncpy calls with osl_strncpy
+            sed -i 's/\bstrncpy(/osl_strncpy(/g' /usr/src/broadcom-sta-6.30.223.271/src/wl/sys/wl_linux.c 2>/dev/null || true
+        fi
+        dpkg --configure broadcom-sta-dkms 2>/dev/null || true
+        rm -f /tmp/broadcom-sta-dkms_*.deb
+    fi
+fi
+
+exit 0

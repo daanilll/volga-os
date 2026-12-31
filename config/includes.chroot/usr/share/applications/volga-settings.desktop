@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Настройки VolgaOS
+Exec=/usr/bin/volga-settings
+Type=Application
+Terminal=false
+Icon=volga-settings
+Categories=Settings;

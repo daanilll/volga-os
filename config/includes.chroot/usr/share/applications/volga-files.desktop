@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Files
+Exec=/usr/bin/volga-files
+Type=Application
+Terminal=false
+Icon=volga-files
+Categories=Utility;FileManager;

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">
+<defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#F4F2FB"/><stop offset="52%" stop-color="#FDFBFF"/><stop offset="100%" stop-color="#ECE8FA"/>
+      </linearGradient>
+      <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#7C5CFC" stop-opacity="0"/>
+        <stop offset="45%" stop-color="#3B82F6" stop-opacity="0.38"/>
+        <stop offset="100%" stop-color="#7C5CFC" stop-opacity="0"/>
+      </linearGradient>
+      <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+    </defs>
+<rect width="2560" height="1440" fill="url(#bg)"/>
+<radialGradient id="g3_0" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7C5CFC" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#7C5CFC" stop-opacity="0.176"/>
+      <stop offset="100%" stop-color="#7C5CFC" stop-opacity="0"/>
+    </radialGradient>
+    <circle cx="594" cy="428" r="455" fill="url(#g3_0)"/>
+<radialGradient id="g3_1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#3B82F6" stop-opacity="0.176"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <circle cx="387" cy="146" r="874" fill="url(#g3_1)"/>
+<radialGradient id="g3_2" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#2DD4BF" stop-opacity="0.176"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
+    </radialGradient>
+    <circle cx="474" cy="1289" r="910" fill="url(#g3_2)"/>
+<radialGradient id="g3_3" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F0ABFC" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#F0ABFC" stop-opacity="0.176"/>
+      <stop offset="100%" stop-color="#F0ABFC" stop-opacity="0"/>
+    </radialGradient>
+    <circle cx="1351" cy="1158" r="418" fill="url(#g3_3)"/>
+<radialGradient id="g3_4" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F97316" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#F97316" stop-opacity="0.176"/>
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
+    </radialGradient>
+    <circle cx="2213" cy="1327" r="704" fill="url(#g3_4)"/>
+<path d="M0,408 C 480,156 960,650 1500,404 S 2260,222 2560,447" fill="none" stroke="url(#shine)" stroke-width="180" opacity="0.60"/>
+<path d="M0,790 C 560,1096 1040,556 1640,850 S 2320,1138 2560,838" fill="none" stroke="url(#shine)" stroke-width="70" opacity="0.40"/>
+<circle cx="2225" cy="993" r="3" fill="#7C5CFC" fill-opacity="0.75"/>
+<circle cx="732" cy="910" r="3" fill="#3B82F6" fill-opacity="0.75"/>
+<circle cx="956" cy="1078" r="7" fill="#2DD4BF" fill-opacity="0.75"/>
+<circle cx="1950" cy="216" r="5" fill="#F0ABFC" fill-opacity="0.75"/>
+<circle cx="2009" cy="889" r="4" fill="#F97316" fill-opacity="0.75"/>
+<circle cx="1244" cy="217" r="7" fill="#7C5CFC" fill-opacity="0.75"/>
+<circle cx="470" cy="300" r="180" fill="none" stroke="#3B82F6" stroke-opacity="0.45" stroke-width="1.5"/>
+<line x1="1146" y1="19" x2="1767" y2="-472" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="121" y1="-100" x2="1235" y2="-942" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="522" y1="407" x2="1397" y2="-461" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="1571" y1="646" x2="2744" y2="172" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="2023" y1="59" x2="3212" y2="-558" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="1807" y1="698" x2="2760" y2="93" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="796" y1="702" x2="1567" y2="376" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="1905" y1="918" x2="3223" y2="510" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/><line x1="1947" y1="502" x2="2735" y2="-201" stroke="#3B82F6" stroke-opacity="0.16" stroke-width="1.5"/>
+<rect width="2560" height="1440" fill="none" stroke="#7C5CFC" stroke-opacity="0.10" stroke-width="2"/>
+</svg>

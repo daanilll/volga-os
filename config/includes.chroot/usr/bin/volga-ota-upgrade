@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run a full system package upgrade for VolgaOS OTA. Called through pkexec.
+set -e
+
+if [ "$(id -u)" != "0" ]; then
+    echo "volga-ota-upgrade: root privileges required" >&2
+    exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get -y upgrade

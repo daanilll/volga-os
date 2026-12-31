@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Notes
+Exec=/usr/bin/volga-notes
+Type=Application
+Terminal=false
+Icon=volga-notes
+Categories=Utility;TextEditor;

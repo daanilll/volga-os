@@ -1,0 +1,67 @@
+/* Volga UI 0.1 Beta — River Glass bottom task capsule */
+
+* {
+  font-family: "Inter", "DejaVu Sans", sans-serif;
+  font-size: 13px;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  color: #93c5fd;
+}
+
+window#waybar {
+  background: transparent;
+  background-color: transparent;
+}
+
+#dock {
+  background-color: rgba(8, 8, 16, 0.70);
+  border: 1px solid rgba(96, 165, 250, 0.36);
+  border-radius: 28px;
+  padding: 4px 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50),
+              inset 0 1px 0 rgba(255, 255, 255, 0.08),
+              inset 0 0 22px rgba(59, 130, 246, 0.08);
+}
+
+#image {
+  background: transparent;
+  padding: 4px 7px;
+  margin: 0 1px;
+  border-radius: 16px;
+}
+
+#image:hover {
+  background: rgba(59, 130, 246, 0.18);
+}
+
+#dock #wlr-taskbar {
+  background: transparent;
+  padding: 0 4px;
+  margin: 0 2px;
+}
+
+#dock #wlr-taskbar button {
+  background: transparent;
+  border-radius: 16px;
+  padding: 4px 7px;
+  margin: 0 2px;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+#dock #wlr-taskbar button.active {
+  background: rgba(59, 130, 246, 0.20);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+}
+
+#dock #wlr-taskbar button:hover {
+  background: rgba(147, 197, 253, 0.16);
+}
+
+tooltip {
+  background: rgba(8, 8, 16, 0.94);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  border-radius: 14px;
+  color: #93c5fd;
+}

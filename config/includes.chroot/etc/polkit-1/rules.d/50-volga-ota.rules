@@ -1,0 +1,22 @@
+// Allow an active local user to install OTA packages through the dedicated helper
+// and to start the OTA auto-install unit at session start.
+polkit.addRule(function(action, subject) {
+    var trusted = subject.isInGroup("sudo") || subject.isInGroup("wheel") ||
+        (subject.local && subject.active);
+    if (!trusted) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        (action.lookup("program") == "/usr/bin/volga-ota-install" ||
+         action.lookup("program") == "/usr/bin/volga-ota-upgrade" ||
+         action.lookup("program") == "/usr/bin/calamares" ||
+         action.lookup("program") == "/usr/bin/env")) {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "volga-ota-auto.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

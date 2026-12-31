@@ -1,0 +1,121 @@
+#!/bin/sh
+# Sura UI 1.0 Beta — X11 session starter for VolgaOS 1.0 Beta "Lada"
+# Starts picom, sura-wm and sura-shell. Send SIGUSR1 to restart the shell
+# without closing any open applications.
+
+export XDG_SESSION_TYPE=x11
+export XDG_CURRENT_DESKTOP=Sura
+export XDG_SESSION_DESKTOP=sura-ui
+export GDK_BACKEND=x11
+export QT_QPA_PLATFORM=xcb
+export GTK_THEME=Adwaita:dark
+export XCURSOR_THEME=Sura-Cursor
+CURSOR_SIZE_CFG=$(cat "$HOME/.config/sura/cursor_size" 2>/dev/null | tr -dc '0-9')
+export XCURSOR_SIZE="${CURSOR_SIZE_CFG:-24}"
+LOCALE_CFG=$(cat "$HOME/.config/sura/locale" 2>/dev/null | tr -d '\n\r ')
+export LANG="${LOCALE_CFG:-${LANG:-ru_RU.UTF-8}}"
+
+# Software rendering fallback in VMs without a 3D-capable GPU.
+if [ ! -e /dev/dri/renderD128 ]; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+    export GALLIUM_DRIVER=llvmpipe
+fi
+
+echo $$ > /tmp/sura-session.pid
+
+# Cursor and keyboard layout (values saved by volga-settings)
+xsetroot -cursor_name left_ptr 2>/dev/null || true
+KB_LAYOUT=$(cat "$HOME/.config/sura/keyboard_layouts" 2>/dev/null | tr -d '\n\r ')
+KB_OPT=$(cat "$HOME/.config/sura/keyboard_switch" 2>/dev/null | tr -d '\n\r ')
+setxkbmap -layout "${KB_LAYOUT:-us,ru}" -option "${KB_OPT:-grp:alt_shift_toggle}" 2>/dev/null || true
+
+# Use the preferred mode of the connected output. Some VMs start Xorg at 640x480.
+if command -v xrandr >/dev/null 2>&1; then
+    xrandr --auto >/dev/null 2>&1 || true
+    sleep 0.4
+fi
+
+# Screen blanking / DPMS timeout saved by volga-settings
+SCREEN_TMO=$(cat "$HOME/.config/sura/screen_timeout" 2>/dev/null | tr -dc '0-9')
+if [ -n "$SCREEN_TMO" ]; then
+    if [ "$SCREEN_TMO" = "0" ]; then
+        xset s off 2>/dev/null || true
+        xset -dpms 2>/dev/null || true
+    else
+        xset s "$SCREEN_TMO" "$SCREEN_TMO" 2>/dev/null || true
+        xset dpms "$SCREEN_TMO" "$SCREEN_TMO" "$SCREEN_TMO" 2>/dev/null || true
+    fi
+fi
+
+# Compositor: try the configured GLX/dual_kawase setup, fall back to xrender.
+PICOM_CFG="$HOME/.config/picom.conf"
+[ -f "$PICOM_CFG" ] || PICOM_CFG=/etc/xdg/volga/picom.conf
+[ -f "$PICOM_CFG" ] || PICOM_CFG=/etc/skel/.config/picom.conf
+start_picom() {
+    picom --config "$PICOM_CFG" "$@" >/tmp/picom.log 2>&1 &
+    PICOM_PID=$!
+    sleep 0.4
+    kill -0 "$PICOM_PID" 2>/dev/null
+}
+# Xrender compositing is unstable in virtual machines; skip picom there.
+IS_VM=0
+if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt -q 2>/dev/null; then
+    IS_VM=1
+fi
+if [ -f "$PICOM_CFG" ] && [ "$IS_VM" = "0" ]; then
+    if ! start_picom; then
+        start_picom --backend xrender --blur-method none || true
+    fi
+fi
+
+# Window manager
+/usr/bin/sura-wm >/tmp/sura-wm.log 2>&1 &
+WM_PID=$!
+sleep 0.3
+
+# Notification daemon for OTA and system notifications
+DUNST_PID=""
+if command -v dunst >/dev/null 2>&1; then
+    dunst >/tmp/dunst.log 2>&1 &
+    DUNST_PID=$!
+fi
+
+# Shell with restart-on-SIGUSR1 support
+/usr/bin/sura-shell >/tmp/sura-shell.log 2>&1 &
+SHELL_PID=$!
+
+# Check for important OTA patches at session start (runs as root via systemd)
+systemctl --no-block start volga-ota-auto.service >/dev/null 2>&1 || true
+
+restart_shell() {
+    if kill -0 "$SHELL_PID" 2>/dev/null; then
+        kill "$SHELL_PID" 2>/dev/null
+        wait "$SHELL_PID" 2>/dev/null
+    fi
+    /usr/bin/sura-shell >/tmp/sura-shell.log 2>&1 &
+    SHELL_PID=$!
+}
+
+cleanup() {
+    kill "$SHELL_PID" 2>/dev/null
+    kill "$WM_PID" 2>/dev/null
+    [ -n "$PICOM_PID" ] && kill "$PICOM_PID" 2>/dev/null
+    [ -n "$DUNST_PID" ] && kill "$DUNST_PID" 2>/dev/null
+    rm -f /tmp/sura-session.pid
+    exit 0
+}
+
+trap 'restart_shell' USR1
+trap 'cleanup' TERM INT
+
+# Keep the session alive while the window manager runs. A signal (SIGUSR1)
+# interrupts wait; the loop then continues waiting for the same WM.
+while :; do
+    wait "$WM_PID"
+    if kill -0 "$WM_PID" 2>/dev/null; then
+        continue
+    fi
+    break
+done
+
+cleanup

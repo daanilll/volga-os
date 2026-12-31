@@ -1,0 +1,7 @@
+#!/bin/sh
+# Build VolgaOS ISO: live-build invokes this after auto/config.
+set -e
+
+lb bootstrap "${@}"
+lb chroot "${@}"
+lb binary "${@}"

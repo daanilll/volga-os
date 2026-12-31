@@ -1,0 +1,11 @@
+[package]
+name = "sura-shell"
+version = "1.1.4"
+edition = "2021"
+
+[dependencies]
+gtk4 = { version = "0.11", features = ["v4_10"] }
+libadwaita = "0.9"
+glib = "0.22"
+gio = "0.22"
+x11rb = { version = "0.13", features = ["allow-unsafe-code"] }

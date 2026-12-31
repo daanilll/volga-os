@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=VolgaOS
+Description=VolgaOS 1.0 Beta «Lada» boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/volga
+ScriptFile=/usr/share/plymouth/themes/volga/volga.script

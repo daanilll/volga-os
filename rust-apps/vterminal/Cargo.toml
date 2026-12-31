@@ -1,0 +1,12 @@
+[package]
+name = "vterminal"
+version = "0.2.1"
+edition = "2021"
+
+[dependencies]
+gtk4 = { version = "0.11", features = ["v4_10"] }
+gdk4 = "0.11"
+pango = "0.22"
+vte4 = { path = "vendor/vte4" }
+libadwaita = "0.9"
+glib = "0.22"

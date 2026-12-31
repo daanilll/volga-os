@@ -1,0 +1,8 @@
+[Unit]
+Description=Unblock rfkill
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rfkill unblock all
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

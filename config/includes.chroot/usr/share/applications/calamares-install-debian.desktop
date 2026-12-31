@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Установить VolgaOS 1.0 Beta "Lada"
+GenericName=Calamares Installer
+Exec=calamares-install-debian
+Comment=Установщик VolgaOS
+Keywords=volgaos;system;install;installer
+Icon=volga-os
+Terminal=false
+Categories=Qt;System;
+StartupWMClass=calamares
+StartupNotify=True

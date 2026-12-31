@@ -1,0 +1,121 @@
+# VolgaOS 1.0 Beta «Lada» — Plymouth script theme
+# Black screen, firmware BGRT (UEFI) vendor logo, animated spinner, and the
+# VolgaOS logo with the "VolgaOS" wordmark at the bottom center.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+
+# Replaced at boot with the BGRT image offsets by
+# /etc/initramfs-tools/scripts/init-top/00-volga-bgrt. -1 means "unknown".
+bgrt_x = -1;
+bgrt_y = -1;
+
+# Vendor logo from the ACPI BGRT table
+bgrt.image = Image("bgrt.bmp");
+bgrt.bottom = 0;
+bgrt.shown = 0;
+
+if (bgrt.image)
+{
+	bw = bgrt.image.GetWidth();
+	bh = bgrt.image.GetHeight();
+	bgrt.sprite = Sprite(bgrt.image);
+	bgrt_x = W / 2 - bgrt.sprite.GetImage().GetWidth() / 2;
+	bgrt_y = Math.Int(H * 0.25);
+	bgrt.sprite.SetPosition(bgrt_x, bgrt_y, 1);
+	bgrt.sprite.SetOpacity(0);
+	bgrt.bottom = bgrt_y + bh;
+	bgrt.shown = 1;
+}
+else
+{
+	bgrt.sprite = Sprite();
+}
+
+# VolgaOS logo, and the "VolgaOS" wordmark right after it, at the bottom center
+logo_h = Math.Int(H * 0.09);
+if (logo_h < 64) { logo_h = 64; }
+gap = Math.Int(logo_h * 0.14);
+
+logo.image = Image("logo.png").Scale(logo_h, logo_h);
+title.image = Image.Text("VolgaOS", 0.95, 0.98, 1.0, "DejaVu Sans Bold 36");
+title_h = title.image.GetHeight();
+
+logo_w = logo.image.GetWidth();
+title_w = title.image.GetWidth();
+row_w = logo_w + gap + title_w;
+
+row_x = Math.Int((W - row_w) / 2);
+row_y = H - logo_h - Math.Int(H * 0.04);
+
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(row_x, row_y, 2);
+logo.sprite.SetOpacity(0);
+
+title.sprite = Sprite(title.image);
+title.sprite.SetPosition(row_x + logo_w + gap, row_y + (logo_h - title_h) / 2, 2);
+title.sprite.SetOpacity(0);
+
+# Animated spinner: a glowing arc that rotates
+sp.size = Math.Int(H * 0.05);
+if (sp.size < 24) { sp.size = 24; }
+sp.image = Image("spinner.png").Scale(sp.size, sp.size);
+sp.cx = W / 2;
+if (bgrt.shown)
+{
+	sp.cy = Math.Int((bgrt.bottom + row_y) / 2);
+}
+else
+{
+	sp.cy = Math.Int(H * 0.42);
+}
+
+sp.sprite = Sprite(sp.image);
+sp.sprite.SetPosition(sp.cx - sp.size / 2, sp.cy - sp.size / 2, 2);
+sp.sprite.SetOpacity(0);
+
+# Boot messages above the logo row
+msg.image = Image.Text(" ", 0.84, 0.90, 0.97);
+msg.sprite = Sprite(msg.image);
+msg.sprite.SetOpacity(0);
+
+frame = 0;
+fade = 0;
+
+fun message_callback (text)
+{
+	if (text == "")
+	{
+		msg.sprite.SetOpacity(0);
+		return;
+	}
+	msg.image = Image.Text(text, 0.84, 0.90, 0.97);
+	msg.sprite.SetImage(msg.image);
+	msg.sprite.SetPosition(Math.Int((W - msg.image.GetWidth()) / 2), row_y - 44, 3);
+	msg.sprite.SetOpacity(1);
+}
+
+fun refresh_callback ()
+{
+	frame = frame + 1;
+
+	if (fade < 30)
+	{
+		fade = fade + 1;
+	}
+	op = fade / 30;
+
+	if (bgrt.shown) { bgrt.sprite.SetOpacity(op); }
+	logo.sprite.SetOpacity(op);
+	title.sprite.SetOpacity(op);
+
+	// rotate the spinner (angle is in radians)
+	sp.sprite.SetImage(sp.image.Rotate(frame * 0.14));
+	sp.sprite.SetOpacity(op);
+}
+
+Plymouth.SetDisplayMessageFunction(message_callback);
+Plymouth.SetRefreshFunction(refresh_callback);

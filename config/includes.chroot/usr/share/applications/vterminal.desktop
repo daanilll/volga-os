@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=VTerminal
+Exec=/usr/bin/vterminal
+Type=Application
+Terminal=false
+Icon=vterminal
+Categories=Utility;TerminalEmulator;

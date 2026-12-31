@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Volzhskiy OTA
+Exec=/usr/bin/volzhskiy-ota
+Type=Application
+Terminal=false
+Icon=volzhskiy-ota
+Categories=System;PackageManager;

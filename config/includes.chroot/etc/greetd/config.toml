@@ -1,0 +1,12 @@
+[terminal]
+# The VT to run the Sura UI session on.
+vt = 1
+
+# Autologin as live user volga and start the X11 Sura session.
+[default_session]
+command = "startx /usr/bin/sura-session"
+user = "volga"
+
+[initial_session]
+command = "startx /usr/bin/sura-session"
+user = "volga"

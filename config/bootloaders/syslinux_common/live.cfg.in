@@ -1,0 +1,12 @@
+label live-@FLAVOUR@
+	menu label ^VolgaOS 1.0 Beta - Live
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-failsafe
+	menu label VolgaOS 1.0 Beta - Safe mode
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE_FAILSAFE@
