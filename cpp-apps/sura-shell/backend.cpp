@@ -289,6 +289,10 @@ void Backend::loadApps() {
                 else if (line.startsWith("NoDisplay=") && line.mid(10).toLower() == "true") exec.clear();
             }
             if (exec.isEmpty()) continue;
+            QString _lowName = name.toLower();
+            QString _lowExec = exec.toLower();
+            if (_lowName.contains("picom") || _lowExec.contains("picom")) continue;
+            if (_lowName.contains("xterm") || _lowExec.contains("xterm")) continue;
             if (nameRu.isEmpty()) nameRu = name;
             if (nameEn.isEmpty()) nameEn = name;
             if (nameEn.isEmpty()) nameEn = nameRu;

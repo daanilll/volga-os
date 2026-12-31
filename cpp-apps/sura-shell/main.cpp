@@ -32,7 +32,12 @@ static void setNetWmWindowType(const QString &title, const char *typeAtomName) {
     XCloseDisplay(dpy);
 }
 
+#include <QSurfaceFormat>
+
 int main(int argc, char *argv[]) {
+    QSurfaceFormat format;
+    format.setAlphaBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(format);
     QGuiApplication app(argc, argv);
     app.setApplicationName("sura-shell");
     app.setApplicationDisplayName("Sura Shell");
