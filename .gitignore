@@ -19,3 +19,6 @@ volga-os-*.contents
 .cloud-attachments/
 .freebuff/
 vrbomba/v_ups/
+
+# C++ build artifacts
+cpp-apps/**/build/
