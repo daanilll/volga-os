@@ -14,7 +14,7 @@ use pangocairo::functions::{create_layout, show_layout};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-const TITLE_H: u16 = 32;
+const TITLE_H: u16 = 34;
 const BTN_W: f64 = 30.0;
 const DESKTOPS: u32 = 4;
 // Sura Orbit draws floating HUD wings and a bottom capsule over the desktop;
@@ -64,6 +64,7 @@ struct Win {
     titlebar: Window,
     grips: Vec<(Window, Dir)>,
     title: String,
+    wm_class: String,
     desktop: u32,
     minimized: bool,
     maximized: bool,
@@ -204,6 +205,76 @@ fn grip_rects(fw: u16, fh: u16) -> [(Dir, i16, i16, u16, u16); 8] {
             corner,
         ),
     ]
+}
+
+fn icon_name_for(wm_class: &str, title: &str) -> Option<String> {
+    let cls = wm_class.trim().to_lowercase();
+    let tl = title.trim().to_lowercase();
+    let mut name: Option<String> = None;
+    if cls.contains("vterminal") || tl.starts_with("vterminal") {
+        name = Some("vterminal".to_string());
+    } else if cls.contains("volga-settings") || cls.contains("volga_settings") || tl.starts_with("settings") {
+        name = Some("volga-settings".to_string());
+    } else if cls.contains("volga-files") || cls.contains("volga_files") || tl.starts_with("files") {
+        name = Some("volga-files".to_string());
+    } else if cls.contains("volga-monitor") || tl.starts_with("monitor") {
+        name = Some("volga-monitor".to_string());
+    } else if cls.contains("volga-notes") || tl.starts_with("notes") {
+        name = Some("volga-notes".to_string());
+    } else if cls.contains("volzhskiy") || tl.starts_with("volzhskiy") {
+        name = Some("volzhskiy-ota".to_string());
+    } else if cls.contains("calamares") || tl.contains("install volgaos") || tl.contains("install volga") {
+        name = Some("volga-installer".to_string());
+    } else if cls.contains("firefox") || tl.starts_with("firefox") {
+        name = Some("firefox".to_string());
+    }
+    // Fall back to wm_class itself / first title word.
+    if name.is_none() {
+        if !cls.is_empty() {
+            name = Some(cls.clone());
+        } else if !tl.is_empty() {
+            name = Some(tl.split_whitespace().next().unwrap_or("").to_string());
+        }
+    }
+    name.filter(|n| !n.is_empty())
+}
+
+fn resolve_icon_path(wm_class: &str, title: &str) -> Option<String> {
+    let name = icon_name_for(wm_class, title)?;
+    let share = std::env::var("SURA_USR_SHARE").unwrap_or_else(|_| "/usr/share".to_string());
+    let share = share.trim_end_matches('/');
+    let mut roots = vec![share.to_string(), "/usr/share".to_string()];
+    roots.dedup();
+    for root in &roots {
+        let p = format!("{}/icons/hicolor/scalable/apps/{}.svg", root, name);
+        if std::path::Path::new(&p).exists() {
+            return Some(p);
+        }
+        let p2 = format!("{}/icons/hicolor/scalable/apps/{}.png", root, name);
+        if std::path::Path::new(&p2).exists() {
+            return Some(p2);
+        }
+        // also try pixmaps
+        let p3 = format!("{}/pixmaps/{}.svg", root, name);
+        if std::path::Path::new(&p3).exists() {
+            return Some(p3);
+        }
+    }
+    None
+}
+
+fn load_icon_surface(path: &str) -> Option<cairo::ImageSurface> {
+    if path.is_empty() || !std::path::Path::new(path).exists() {
+        return None;
+    }
+    let pixbuf = if path.ends_with(".svg") || path.ends_with(".png") {
+        gdk_pixbuf::Pixbuf::from_file_at_scale(path, 20, 20, true).ok()?
+    } else {
+        return None;
+    };
+    let png = pixbuf.save_to_bufferv("png", &[]).ok()?;
+    let mut cursor = std::io::Cursor::new(png);
+    cairo::ImageSurface::create_from_png(&mut cursor).ok()
 }
 
 fn ascii_title(title: &str, max_chars: usize) -> String {
@@ -502,6 +573,31 @@ impl Wm {
         String::new()
     }
 
+    fn window_class(&self, win: Window) -> String {
+        if let Ok(cookie) = self.conn.get_property(
+            false,
+            win,
+            AtomEnum::WM_CLASS,
+            AtomEnum::STRING,
+            0,
+            1024,
+        ) {
+            if let Ok(reply) = cookie.reply() {
+                if !reply.value.is_empty() {
+                    let raw = String::from_utf8_lossy(&reply.value);
+                    return raw
+                        .split('\0')
+                        .filter(|s| !s.trim().is_empty())
+                        .last()
+                        .unwrap_or("")
+                        .trim()
+                        .to_lowercase();
+                }
+            }
+        }
+        String::new()
+    }
+
     fn update_client_list(&mut self) -> Res<()> {
         let list: Vec<Window> = self.windows.iter().map(|w| w.client).collect();
         self.conn.change_property32(
@@ -571,8 +667,8 @@ impl Wm {
         cr.set_source_rgb(0x14 as f64 / 255.0, 0x17 as f64 / 255.0, 0x1D as f64 / 255.0);
         cr.rectangle(0.0, 0.0, tw as f64, th as f64);
         cr.fill()?;
-        // Bottom border (#262A34).
-        cr.set_source_rgb(0x26 as f64 / 255.0, 0x2A as f64 / 255.0, 0x34 as f64 / 255.0);
+        // Bottom border (#232730).
+        cr.set_source_rgb(0x23 as f64 / 255.0, 0x27 as f64 / 255.0, 0x30 as f64 / 255.0);
         cr.rectangle(0.0, (th - 1) as f64, tw as f64, 1.0);
         cr.fill()?;
 
@@ -617,46 +713,45 @@ impl Wm {
                 }
             }
         }
-        // Thin separators only between the buttons.
-        cr.set_source_rgba(0.61, 0.64, 0.69, if active { 0.30 } else { 0.16 });
-        cr.set_line_width(1.0);
-        for bx in [min_x, max_x] {
-            cr.move_to(bx + 0.5, 8.0);
-            cr.line_to(bx + 0.5, th_f - 8.0);
-            cr.stroke()?;
-        }
-
         // Application icon tile on the left, vertically centred.
         let icon_size = 20.0;
         let icon_x = 14.0;
         let icon_y = (th_f - icon_size) / 2.0;
-        rounded_rect(&cr, icon_x, icon_y, icon_size, icon_size, 6.0);
-        cr.set_source_rgba(0.61, 0.64, 0.69, if active { 0.95 } else { 0.55 });
-        cr.fill()?;
-        let glyph = match w.title.as_str() {
-            t if t.starts_with("VTerminal") => ">_",
-            t if t.starts_with("Files") => "▤",
-            t if t.starts_with("Settings") => "⚙",
-            t if t.starts_with("Monitor") => "▥",
-            t if t.starts_with("Notes") => "✎",
-            t if t.starts_with("Volzhskiy") => "⟳",
-            _ => "",
-        };
-        let icon_text = if !glyph.is_empty() {
-            glyph.to_string()
+        // Real application icon from /usr/share/icons/hicolor/scalable/apps/.
+        let icon_path = resolve_icon_path(&w.wm_class, &w.title);
+        let icon_surface = icon_path.as_deref().and_then(load_icon_surface);
+        if let Some(surf) = icon_surface {
+            let _ = cr.set_source_surface(&surf, icon_x, icon_y);
+            let _ = cr.paint();
         } else {
-            w.title.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into())
-        };
-        let ilayout = create_layout(&cr);
-        ilayout.set_font_description(Some(&FontDescription::from_string("Inter Bold 9")));
-        ilayout.set_text(&icon_text);
-        let (_, iink) = ilayout.pixel_extents();
-        cr.set_source_rgb(1.0, 1.0, 1.0);
-        cr.move_to(
-            icon_x + icon_size / 2.0 - (iink.x() as f64 + iink.width() as f64 / 2.0),
-            icon_y + icon_size / 2.0 - (iink.y() as f64 + iink.height() as f64 / 2.0),
-        );
-        show_layout(&cr, &ilayout);
+            rounded_rect(&cr, icon_x, icon_y, icon_size, icon_size, 6.0);
+            cr.set_source_rgba(0.61, 0.64, 0.69, if active { 0.95 } else { 0.55 });
+            cr.fill()?;
+            let glyph = match w.title.as_str() {
+                t if t.starts_with("VTerminal") => ">_",
+                t if t.starts_with("Files") => "▤",
+                t if t.starts_with("Settings") => "⚙",
+                t if t.starts_with("Monitor") => "▥",
+                t if t.starts_with("Notes") => "✎",
+                t if t.starts_with("Volzhskiy") => "⟳",
+                _ => "",
+            };
+            let icon_text = if !glyph.is_empty() {
+                glyph.to_string()
+            } else {
+                w.title.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into())
+            };
+            let ilayout = create_layout(&cr);
+            ilayout.set_font_description(Some(&FontDescription::from_string("Inter Bold 9")));
+            ilayout.set_text(&icon_text);
+            let (_, iink) = ilayout.pixel_extents();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.move_to(
+                icon_x + icon_size / 2.0 - (iink.x() as f64 + iink.width() as f64 / 2.0),
+                icon_y + icon_size / 2.0 - (iink.y() as f64 + iink.height() as f64 / 2.0),
+            );
+            show_layout(&cr, &ilayout);
+        }
 
         // Title text: Inter SemiBold 13, single line, ellipsized, vertically
         // centred by its ink box so it lines up with the window buttons.
@@ -783,6 +878,7 @@ impl Wm {
         }
         let types = self.window_types(client);
         let title = self.window_title(client);
+        let wm_class = self.window_class(client);
         let is_desktop = types.contains(&self.atoms.net_wm_window_type_desktop)
             || title.starts_with("sura-desktop");
         let is_dock = types.contains(&self.atoms.net_wm_window_type_dock)
@@ -1003,6 +1099,7 @@ impl Wm {
             titlebar,
             grips: grips.clone(),
             title,
+            wm_class,
             desktop: self.current,
             minimized: false,
             maximized: false,

@@ -6,6 +6,7 @@ edition = "2021"
 [dependencies]
 x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
 libc = "0.2"
-cairo-rs = "0.22"
+cairo-rs = { version = "0.22", features = ["png"] }
 pango = "0.22"
 pangocairo = "0.22"
+gdk-pixbuf = "0.22"

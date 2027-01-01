@@ -498,16 +498,17 @@ body.wp-aurora #wallpaper { filter: hue-rotate(16deg) brightness(1.07); }
 }
 
 /* ---------- Bottom capsule ---------- */
-.capsule {
-  position: fixed;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
+.capsule, .dock-capsule, .bottom-dock {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 16px !important;
+  transform: translateX(-50%) !important;
+  width: auto !important;
+  max-width: 720px;
   z-index: 40;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 40px);
   padding: 6px 10px;
   border-radius: 18px;
   background: rgba(17, 22, 34, 0.92);

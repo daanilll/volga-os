@@ -48,6 +48,18 @@ pub fn resolve_icon(name: &str) -> String {
     if name.is_empty() {
         return String::new();
     }
+    // Prefer the VolgaOS graphite SVG icons shipped in hicolor scalable/apps.
+    if !name.contains('/') {
+        let share = share_root();
+        let direct = format!("{}/icons/hicolor/scalable/apps/{}.svg", share, name);
+        if Path::new(&direct).exists() {
+            return direct;
+        }
+        let direct_png = format!("{}/icons/hicolor/scalable/apps/{}.png", share, name);
+        if Path::new(&direct_png).exists() {
+            return direct_png;
+        }
+    }
     if name.contains('/') {
         if Path::new(name).exists() {
             return name.to_string();
@@ -295,6 +307,20 @@ pub fn load_apps() -> Vec<App> {
     apps
 }
 
+fn icon_src(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    if path.ends_with(".svg") {
+        if let Ok(bytes) = fs::read(path) {
+            use base64::Engine;
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            return format!("data:image/svg+xml;base64,{}", b64);
+        }
+    }
+    file_url(path)
+}
+
 pub fn apps_json() -> String {
     let apps = load_apps();
     let arr: Vec<Value> = apps
@@ -305,7 +331,7 @@ pub fn apps_json() -> String {
                 "name": a.name,
                 "nameRu": a.name_ru,
                 "nameEn": a.name_en,
-                "icon": file_url(&a.icon_path),
+                "icon": icon_src(&a.icon_path),
                 "exec": a.exec,
                 "categories": a.categories,
             })
@@ -316,7 +342,7 @@ pub fn apps_json() -> String {
 
 pub fn desktop_json() -> String {
     let items = vec![
-        ("install", "Install VolgaOS", "volga-os", "calamares-install-debian"),
+        ("install", "Install VolgaOS", "volga-installer", "calamares-install-debian"),
         ("terminal", "VTerminal", "vterminal", "/usr/bin/vterminal"),
         ("settings", "Settings", "volga-settings", "/usr/bin/volga-settings"),
         ("files", "Files", "volga-files", "/usr/bin/volga-files"),
@@ -327,7 +353,7 @@ pub fn desktop_json() -> String {
         arr.push(json!({
             "id": id,
             "label": label,
-            "icon": file_url(&icon_path),
+            "icon": icon_src(&icon_path),
             "path": path,
         }));
     }
