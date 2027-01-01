@@ -508,6 +508,31 @@ fn main() {
                 });
             }
 
+            // ---------- New Year theme toggle ----------
+            let nyc = card(&inner);
+            let ny_switch = Switch::new();
+            let ny_path = PathBuf::from(home()).join(".config/sura-orbit/theme.json");
+            let cur_ny = fs::read_to_string(&ny_path).unwrap_or_default();
+            let ny_on = if cur_ny.contains("auto") || cur_ny.trim().is_empty() {
+                // auto: enabled until 2027-02-01
+                true
+            } else {
+                cur_ny.contains("\"new_year_theme\": true") || cur_ny.contains("\"new_year_theme\":true")
+            };
+            ny_switch.set_active(ny_on);
+            row(&nyc, "New Year theme (snow and frost)", &ny_switch);
+            let ny_status = status_label(&nyc);
+            {
+                let st = ny_status.clone();
+                ny_switch.connect_state_set(move |_sw, state| {
+                    let val = if state { "true" } else { "false" };
+                    let _ = fs::create_dir_all(PathBuf::from(home()).join(".config/sura-orbit"));
+                    let _ = fs::write(&ny_path, format!("{{\"new_year_theme\": {}}}\n", val));
+                    set_status(&st, if state { "New Year theme enabled." } else { "New Year theme disabled." });
+                    glib::Propagation::Proceed
+                });
+            }
+
             let wc = card(&inner);
             let wl = Label::new(Some("Gallery of 20 vector 2K wallpapers · click to apply"));
             wl.set_halign(Align::Start);

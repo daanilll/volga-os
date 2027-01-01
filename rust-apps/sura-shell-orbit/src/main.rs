@@ -12,7 +12,7 @@ use webkit2gtk::{
 mod backend;
 use backend::{
     apps_json, battery_json, clean_exec, desktop_json, focus_window, minimize_window,
-    pinned_json, save_pinned, set_desktop, system_info_json, windows_json,
+    newyear_enabled, pinned_json, save_pinned, set_desktop, system_info_json, windows_json,
 };
 
 fn run_js(webview: &WebView, script: &str) {
@@ -49,6 +49,7 @@ fn main() {
     let pinned = pinned_json();
     let system = system_info_json();
     let windows = windows_json();
+    let newyear = newyear_enabled();
 
     let full_html = html
         .replace("{{STYLE}}", css)
@@ -58,6 +59,7 @@ fn main() {
         .replace("{{PINNED_JSON}}", &pinned)
         .replace("{{SYSTEM_JSON}}", &system)
         .replace("{{WINDOWS_JSON}}", &windows)
+        .replace("{{NEWYEAR}}", if newyear { "true" } else { "false" })
         .replace("{{SCRIPT}}", js);
 
     // A file:// base URI lets the page load local app icons from /usr/share.

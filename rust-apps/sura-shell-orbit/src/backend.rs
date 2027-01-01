@@ -548,6 +548,31 @@ fn match_app<'a>(apps: &'a [App], class: &str, title: &str) -> Option<&'a App> {
     None
 }
 
+pub fn newyear_enabled() -> bool {
+    let path = format!("{}/.config/sura-orbit/theme.json", home_dir());
+    let raw = fs::read_to_string(&path).unwrap_or_default();
+    let val = raw.trim().to_lowercase();
+    if val.contains("\"new_year_theme\"") {
+        if val.contains("auto") {
+            // auto: enabled until 2027-02-01
+        } else if val.contains("true") {
+            return true;
+        } else if val.contains("false") {
+            return false;
+        }
+    }
+    // auto / empty / default: date < 2027-02-01
+    let today = std::process::Command::new("date")
+        .arg("+%Y-%m-%d")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    today < "2027-02-01".to_string()
+}
+
 pub fn windows_json() -> String {
     let empty = json!({"windows": [], "active": 0, "desktop": 0, "desktops": 4}).to_string();
     let Ok((conn, screen_num)) = RustConnection::connect(None) else {
@@ -586,12 +611,21 @@ pub fn windows_json() -> String {
             continue;
         }
         let app = match_app(&apps, &class, &title);
+        let (x, y, w, h) = conn.get_geometry(wid)
+            .ok()
+            .and_then(|r| r.reply().ok())
+            .map(|g| (g.x as i32, g.y as i32, g.width as i32, g.height as i32))
+            .unwrap_or((0, 0, 0, 0));
         windows.push(json!({
             "id": wid,
             "title": title,
             "class": class,
             "appId": app.map(|a| a.id.clone()).unwrap_or_default(),
             "icon": app.map(|a| file_url(&a.icon_path)).unwrap_or_default(),
+            "x": x,
+            "y": y,
+            "w": w,
+            "h": h,
         }));
     }
 

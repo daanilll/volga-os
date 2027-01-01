@@ -83,6 +83,7 @@ librsvg2-bin
 # fonts and icon themes
 fonts-inter
 fonts-jetbrains-mono
+fonts-noto-color-emoji
 papirus-icon-theme
 hicolor-icon-theme
 adwaita-icon-theme

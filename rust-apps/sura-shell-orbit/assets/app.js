@@ -831,3 +831,80 @@ function init() {
 }
 
 window.addEventListener('DOMContentLoaded', init);
+
+/* ---------- New Year snow ---------- */
+(function () {
+  if (!window.SURA_NEWYEAR) return;
+  document.body.classList.add('ny');
+  document.querySelectorAll('.wing, .capsule').forEach(function (el) {
+    var f = document.createElement('div');
+    f.className = 'frost';
+    el.appendChild(f);
+  });
+  var canvas = document.getElementById('snow');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var W = 0, H = 0;
+  function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+  resize();
+  window.addEventListener('resize', resize);
+
+  var flakes = [];
+  for (var i = 0; i < 140; i++) {
+    flakes.push({ x: Math.random()*W, y: Math.random()*H, r: 1 + Math.random()*2.2, v: 0.6 + Math.random()*1.6, d: Math.random()*Math.PI*2 });
+  }
+
+  // piles: array of {x, y, w, h} accumulated on window tops
+  var piles = [];
+  function updatePiles() {
+    piles = [];
+    var wins = (window.state && window.state.windows) || [];
+    wins.forEach(function (w) {
+      if (!w || !w.w || !w.h) return;
+      piles.push({ x: w.x, y: w.y - 6, w: w.w, h: 6 });
+    });
+  }
+  setInterval(updatePiles, 1000);
+  // shake detection: rapid horizontal mouse movement sheds snow
+  var lastX = null, lastT = 0;
+  window.addEventListener('mousemove', function (e) {
+    var now = Date.now();
+    if (lastX !== null) {
+      var dt = now - lastT;
+      if (dt > 0 && dt < 80) {
+        var speed = Math.abs(e.clientX - lastX) / dt;
+        if (speed > 2.5) { piles = []; }
+      }
+    }
+    lastX = e.clientX; lastT = now;
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // draw piles
+    ctx.fillStyle = 'rgba(235, 245, 255, 0.85)';
+    piles.forEach(function (p) {
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+    });
+    // flakes
+    ctx.fillStyle = 'rgba(240, 248, 255, 0.9)';
+    flakes.forEach(function (f) {
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+      ctx.fill();
+      f.y += f.v;
+      f.x += Math.sin(f.d) * 0.6;
+      f.d += 0.01;
+      // collision with piles / window tops
+      var hit = false;
+      for (var i = 0; i < piles.length; i++) {
+        var p = piles[i];
+        if (f.x >= p.x && f.x <= p.x + p.w && f.y >= p.y && f.y <= p.y + p.h + 2) { hit = true; break; }
+      }
+      if (f.y > H) { f.y = -5; f.x = Math.random()*W; }
+      if (hit) { f.y = -5; f.x = Math.random()*W; }
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
