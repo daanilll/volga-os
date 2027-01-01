@@ -1,2 +1,4 @@
 QT_QUICK_BACKEND=software
 QML2_IMPORT_PATH=/usr/lib/x86_64-linux-gnu/qt6/qml
+XCURSOR_THEME=Material-Dark
+XCURSOR_SIZE=24
