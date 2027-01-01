@@ -37,6 +37,7 @@ const XK_F4: u32 = 0xffc1;
 const XK_LEFT: u32 = 0xff51;
 const XK_UP: u32 = 0xff52;
 const XK_RIGHT: u32 = 0xff53;
+const XK_DOWN: u32 = 0xff54;
 const XK_SUPER_L: u32 = 0xffeb;
 const XK_SUPER_R: u32 = 0xffec;
 const XK_1: u32 = 0x31;
@@ -44,6 +45,21 @@ const XK_2: u32 = 0x32;
 const XK_3: u32 = 0x33;
 const XK_4: u32 = 0x34;
 const XK_Q: u32 = 0x71;
+const XK_E: u32 = 0x65;
+const XK_T: u32 = 0x74;
+const XK_V: u32 = 0x76;
+const XK_L: u32 = 0x6c;
+const XK_K: u32 = 0x6b;
+const XK_S: u32 = 0x73;
+const XK_PRINT: u32 = 0xff61;
+const XK_DELETE: u32 = 0xffff;
+// XF86 media/brightness keysyms
+const XF86_AUDIO_RAISE: u32 = 0x1008ff13;
+const XF86_AUDIO_LOWER: u32 = 0x1008ff11;
+const XF86_AUDIO_MUTE: u32 = 0x1008ff12;
+const XF86_AUDIO_PLAY: u32 = 0x1008ff14;
+const XF86_MON_BRIGHTNESS_UP: u32 = 0x1008ff02;
+const XF86_MON_BRIGHTNESS_DOWN: u32 = 0x1008ff03;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Dir {
@@ -105,6 +121,7 @@ struct Atoms {
     net_wm_state_max_h: Atom,
     net_wm_state_max_v: Atom,
     net_wm_state_hidden: Atom,
+    net_wm_state_above: Atom,
     net_wm_window_type: Atom,
     net_wm_window_type_dock: Atom,
     net_wm_window_type_desktop: Atom,
@@ -137,6 +154,7 @@ impl Atoms {
             net_wm_state_max_h: intern(b"_NET_WM_STATE_MAXIMIZED_HORZ")?,
             net_wm_state_max_v: intern(b"_NET_WM_STATE_MAXIMIZED_VERT")?,
             net_wm_state_hidden: intern(b"_NET_WM_STATE_HIDDEN")?,
+            net_wm_state_above: intern(b"_NET_WM_STATE_ABOVE")?,
             net_wm_window_type: intern(b"_NET_WM_WINDOW_TYPE")?,
             net_wm_window_type_dock: intern(b"_NET_WM_WINDOW_TYPE_DOCK")?,
             net_wm_window_type_desktop: intern(b"_NET_WM_WINDOW_TYPE_DESKTOP")?,
@@ -173,6 +191,16 @@ struct Wm {
     super_press: Option<Instant>,
     super_used: bool,
     keycodes: HashMap<u32, u8>,
+}
+
+fn chrono_like_timestamp() -> String {
+    std::process::Command::new("date")
+        .arg("+%Y-%m-%d_%H-%M-%S")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "screenshot".to_string())
 }
 
 fn rounded_rect(cr: &CairoContext, x: f64, y: f64, w: f64, h: f64, r: f64) {
@@ -466,6 +494,32 @@ impl Wm {
                     GrabMode::ASYNC,
                 );
             }
+        }
+        // Extra WM shortcuts (best-effort: only if keycodes exist).
+        let grab = |conn: &RustConnection, root: Window, sym: u32, mods: ModMask, keycodes: &HashMap<u32,u8>| {
+            if let Some(&kc) = keycodes.get(&sym) { let _ = conn.grab_key(true, root, mods, kc, GrabMode::ASYNC, GrabMode::ASYNC); }
+        };
+        // Super + arrows / Enter / E / Q / T / L / V / K / Tab / 1..4
+        for sym in [XK_LEFT, XK_RIGHT, XK_UP, XK_DOWN] {
+            grab(&self.conn, self.root, sym, ModMask::M4, &self.keycodes);
+        }
+        for sym in [XK_RETURN, XK_E, XK_Q, XK_T, XK_L, XK_V, XK_K, XK_TAB] {
+            grab(&self.conn, self.root, sym, ModMask::M4, &self.keycodes);
+        }
+        for sym in [XK_1, XK_2, XK_3, XK_4] {
+            grab(&self.conn, self.root, sym, ModMask::M4, &self.keycodes);
+            grab(&self.conn, self.root, sym, ModMask::M4 | ModMask::SHIFT, &self.keycodes);
+        }
+        // Super + Shift + S (region screenshot)
+        grab(&self.conn, self.root, XK_S, ModMask::M4 | ModMask::SHIFT, &self.keycodes);
+        // Print (full screenshot)
+        grab(&self.conn, self.root, XK_PRINT, ModMask::from(0u16), &self.keycodes);
+        // Ctrl + Alt + T (terminal) and Ctrl + Alt + Del (power)
+        grab(&self.conn, self.root, XK_RETURN, ModMask::CONTROL | ModMask::M1, &self.keycodes);
+        grab(&self.conn, self.root, XK_DELETE, ModMask::CONTROL | ModMask::M1, &self.keycodes);
+        // Media / brightness keys
+        for sym in [XF86_AUDIO_RAISE, XF86_AUDIO_LOWER, XF86_AUDIO_MUTE, XF86_AUDIO_PLAY, XF86_MON_BRIGHTNESS_UP, XF86_MON_BRIGHTNESS_DOWN] {
+            grab(&self.conn, self.root, sym, ModMask::from(0u16), &self.keycodes);
         }
 
         // Manage windows that are already mapped (WM restart / shell order)
@@ -1671,6 +1725,38 @@ impl Wm {
         Ok(())
     }
 
+    fn take_screenshot(&self, region: bool) {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+        let dir = format!("{}/Изображения/Screenshots", home);
+        let _ = std::fs::create_dir_all(&dir);
+        let now = chrono_like_timestamp();
+        let path = format!("{}/Screenshot_{}.png", dir, now);
+        let mut cmd = std::process::Command::new("scrot");
+        if region {
+            cmd.arg("-s");
+        }
+        cmd.arg(&path);
+        if cmd.status().map(|s| s.success()).unwrap_or(false) {
+            // copy to clipboard
+            if let Ok(data) = std::fs::read(&path) {
+                let mut clip = std::process::Command::new("xclip")
+                    .args(["-selection", "clipboard", "-t", "image/png"])
+                    .stdin(std::process::Stdio::piped())
+                    .spawn();
+                if let Ok(ref mut c) = clip {
+                    use std::io::Write;
+                    if let Some(stdin) = c.stdin.as_mut() {
+                        let _ = stdin.write_all(&data);
+                    }
+                    let _ = c.wait();
+                }
+            }
+            let _ = std::fs::write("/tmp/sura-toast", format!("Скриншот сохранён: {}", path));
+        } else {
+            let _ = std::fs::write("/tmp/sura-toast", "Не удалось сделать скриншот".to_string());
+        }
+    }
+
     fn on_key_press(&mut self, keycode: u8, state: KeyButMask) -> Res<()> {
         let kc_of = |sym: u32| self.keycodes.get(&sym).copied();
         let is_super = kc_of(XK_SUPER_L) == Some(keycode) || kc_of(XK_SUPER_R) == Some(keycode);
@@ -1682,8 +1768,46 @@ impl Wm {
         let super_down = state.contains(KeyButMask::MOD4);
         let alt_down = state.contains(KeyButMask::MOD1);
         let ctrl_down = state.contains(KeyButMask::CONTROL);
+        let shift_down = state.contains(KeyButMask::SHIFT);
         if super_down {
             self.super_used = true;
+        }
+        // Media / brightness keys (no modifier).
+        if !super_down && !alt_down && !ctrl_down {
+            if kc_of(XF86_AUDIO_RAISE) == Some(keycode) {
+                let _ = std::process::Command::new("pactl").args(["set-sink-volume", "@DEFAULT_SINK@", "+5%"]).spawn();
+                let _ = std::fs::write("/tmp/sura-osd", "volume:+5");
+                return Ok(());
+            }
+            if kc_of(XF86_AUDIO_LOWER) == Some(keycode) {
+                let _ = std::process::Command::new("pactl").args(["set-sink-volume", "@DEFAULT_SINK@", "-5%"]).spawn();
+                let _ = std::fs::write("/tmp/sura-osd", "volume:-5");
+                return Ok(());
+            }
+            if kc_of(XF86_AUDIO_MUTE) == Some(keycode) {
+                let _ = std::process::Command::new("pactl").args(["set-sink-mute", "@DEFAULT_SINK@", "toggle"]).spawn();
+                let _ = std::fs::write("/tmp/sura-osd", "mute");
+                return Ok(());
+            }
+            if kc_of(XF86_AUDIO_PLAY) == Some(keycode) {
+                let _ = std::process::Command::new("playerctl").arg("play-pause").spawn();
+                return Ok(());
+            }
+            if kc_of(XF86_MON_BRIGHTNESS_UP) == Some(keycode) {
+                let _ = std::process::Command::new("brightnessctl").args(["set", "+5%"]).spawn();
+                let _ = std::fs::write("/tmp/sura-osd", "brightness:+5");
+                return Ok(());
+            }
+            if kc_of(XF86_MON_BRIGHTNESS_DOWN) == Some(keycode) {
+                let _ = std::process::Command::new("brightnessctl").args(["set", "5%-"]).spawn();
+                let _ = std::fs::write("/tmp/sura-osd", "brightness:-5");
+                return Ok(());
+            }
+        }
+        // Print: full screenshot
+        if !super_down && !alt_down && !ctrl_down && kc_of(XK_PRINT) == Some(keycode) {
+            self.take_screenshot(false);
+            return Ok(());
         }
         if alt_down && ctrl_down {
             if kc_of(XK_LEFT) == Some(keycode) {
@@ -1708,6 +1832,28 @@ impl Wm {
             }
         }
         if super_down {
+            // Super + Shift + 1..4: move active window to desktop
+            if shift_down {
+                for (i, sym) in [XK_1, XK_2, XK_3, XK_4].iter().enumerate() {
+                    if kc_of(*sym) == Some(keycode) {
+                        if let Some(c) = self.active {
+                            if let Some(idx) = self.idx_of(c) {
+                                self.windows[idx].desktop = i as u32;
+                                let _ = self.update_wm_state(idx);
+                                if i as u32 != self.current {
+                                    let _ = self.conn.unmap_window(self.windows[idx].frame);
+                                }
+                            }
+                        }
+                        return Ok(());
+                    }
+                }
+                // Super + Shift + S: region screenshot
+                if kc_of(XK_S) == Some(keycode) {
+                    self.take_screenshot(true);
+                    return Ok(());
+                }
+            }
             for (i, sym) in [XK_1, XK_2, XK_3, XK_4].iter().enumerate() {
                 if kc_of(*sym) == Some(keycode) {
                     self.set_desktop(i as u32, true)?;
@@ -1722,6 +1868,47 @@ impl Wm {
                 self.launch_terminal();
                 return Ok(());
             }
+            if kc_of(XK_E) == Some(keycode) {
+                let _ = std::process::Command::new("/usr/bin/volga-files").spawn();
+                return Ok(());
+            }
+            if kc_of(XK_T) == Some(keycode) {
+                if let Some(c) = self.active {
+                    // Toggle above state by reading current property.
+                    let current = self.get_prop32(c, self.atoms.net_wm_state, AtomEnum::ATOM);
+                    let mut next = current.clone();
+                    if current.contains(&self.atoms.net_wm_state_above) {
+                        next.retain(|&a| a != self.atoms.net_wm_state_above);
+                    } else {
+                        next.push(self.atoms.net_wm_state_above);
+                    }
+                    let _ = self.conn.change_property32(
+                        PropMode::REPLACE,
+                        c,
+                        self.atoms.net_wm_state,
+                        AtomEnum::ATOM,
+                        &next,
+                    );
+                }
+                return Ok(());
+            }
+            if kc_of(XK_L) == Some(keycode) {
+                let _ = std::fs::write("/tmp/sura-shell-lock", b"1");
+                return Ok(());
+            }
+            if kc_of(XK_V) == Some(keycode) {
+                let _ = std::fs::write("/tmp/sura-shell-clipboard", b"1");
+                return Ok(());
+            }
+            if kc_of(XK_K) == Some(keycode) {
+                let _ = std::fs::write("/tmp/sura-shell-keybinds", b"1");
+                return Ok(());
+            }
+            if kc_of(XK_TAB) == Some(keycode) {
+                let _ = std::fs::write("/tmp/sura-shell-overview", b"1");
+                return Ok(());
+            }
+            // Ctrl+Alt+T terminal, Ctrl+Alt+Del power menu handled below via modifiers
             if let Some(c) = self.active {
                 if kc_of(XK_LEFT) == Some(keycode) {
                     self.tile(c, Dir::W)?;
@@ -1732,7 +1919,41 @@ impl Wm {
                 } else if kc_of(XK_UP) == Some(keycode) {
                     self.tile(c, Dir::N)?;
                     return Ok(());
+                } else if kc_of(XK_DOWN) == Some(keycode) {
+                    // restore or minimize
+                    if let Some(idx) = self.idx_of(c) {
+                        if self.windows[idx].maximized {
+                            self.toggle_maximize(idx)?;
+                        } else {
+                            self.minimize_idx(idx)?;
+                        }
+                    }
+                    return Ok(());
                 }
+            }
+            // Super + Ctrl + Left/Right desktop switching
+            if ctrl_down {
+                if kc_of(XK_LEFT) == Some(keycode) {
+                    let prev = (self.current + DESKTOPS - 1) % DESKTOPS;
+                    self.set_desktop(prev, true)?;
+                    return Ok(());
+                }
+                if kc_of(XK_RIGHT) == Some(keycode) {
+                    let next = (self.current + 1) % DESKTOPS;
+                    self.set_desktop(next, true)?;
+                    return Ok(());
+                }
+            }
+        }
+        // Ctrl + Alt + T (terminal) and Ctrl + Alt + Del (power menu)
+        if ctrl_down && alt_down {
+            if kc_of(XK_RETURN) == Some(keycode) {
+                self.launch_terminal();
+                return Ok(());
+            }
+            if kc_of(XK_DELETE) == Some(keycode) {
+                let _ = std::fs::write("/tmp/sura-shell-power", b"1");
+                return Ok(());
             }
         }
         Ok(())

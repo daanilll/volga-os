@@ -671,6 +671,17 @@ function renderFan() {
   if (!deck) return;
   deck.innerHTML = '';
   const list = filteredApps();
+  // Quick calculator in launcher search.
+  const q = state.query.trim();
+  if (/^[\d\s+\-*/().]+$/.test(q) && q.length > 0) {
+    try {
+      // eslint-disable-next-line no-eval
+      const res = Function('"use strict"; return (' + q + ')')();
+      if (typeof res === 'number' && isFinite(res)) {
+        list.unshift({ id: '__calc__', nameEn: 'Calculator: ' + res, nameRu: 'Калькулятор: ' + res, exec: '' });
+      }
+    } catch (e) { /* ignore */ }
+  }
   const has = list.length > 0;
   deck.style.display = has ? 'block' : 'none';
   empty.style.display = has ? 'none' : 'block';
@@ -698,7 +709,11 @@ function renderFan() {
       '<div class="fan-label">' + escapeHtml(displayName(app)) + '</div></div>';
     card.addEventListener('click', function (e) {
       e.stopPropagation();
-      launch(app.exec);
+      if (app.id === '__calc__') {
+        showToast(String(app.nameEn || app.nameRu));
+      } else {
+        launch(app.exec);
+      }
       closeLauncher();
     });
     card.addEventListener('keydown', function (e) {
@@ -775,6 +790,53 @@ function init() {
     toggleLauncher();
   });
 
+  // Lock screen unlock
+  const lockBtn = $('lockUnlock');
+  if (lockBtn) lockBtn.addEventListener('click', function () { hideLock(); });
+  // Power menu actions
+  const pm = $('powerMenu');
+  if (pm) pm.addEventListener('click', function (e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const act = btn.dataset.action;
+    if (act === 'cancel') hidePower();
+    else if (act === 'lock') { hidePower(); showLock(); }
+    else if (act === 'logout') { hidePower(); post({ cmd: 'launch', exec: 'pkill -f sura-session' }); }
+    else if (act === 'reboot') { hidePower(); post({ cmd: 'launch', exec: 'systemctl reboot' }); }
+    else if (act === 'shutdown') { hidePower(); post({ cmd: 'launch', exec: 'systemctl poweroff' }); }
+  });
+  // Notify center
+  const nc = $('notifyCenter');
+  if (nc) {
+    const wc = $('ncWifi'); if (wc) wc.addEventListener('change', function () { post({ cmd: 'setWifi', value: wc.checked }); });
+    const bt = $('ncBt'); if (bt) bt.addEventListener('change', function () { post({ cmd: 'setBt', value: bt.checked }); });
+    const nt = $('ncNight'); if (nt) nt.addEventListener('change', function () { post({ cmd: 'setNightLight', value: nt.checked }); });
+    const dn = $('ncDnd'); if (dn) dn.addEventListener('change', function () { state.dnd = dn.checked; });
+    const vv = $('ncVol'); if (vv) vv.addEventListener('input', function () { post({ cmd: 'setVolume', value: Number(vv.value) }); });
+    const bb = $('ncBright'); if (bb) bb.addEventListener('input', function () { post({ cmd: 'setBrightness', value: Number(bb.value) }); });
+    const cl = $('ncClear'); if (cl) cl.addEventListener('click', function () { const l = $('notifyList'); if (l) l.innerHTML = ''; });
+  }
+  // Calendar on clock click
+  const clockWrap = document.querySelector('.clock-wrap');
+  if (clockWrap) clockWrap.addEventListener('click', function (e) { e.stopPropagation(); showCalendar(); });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#calendarPopup')) hideCalendar();
+    if (!e.target.closest('#clipboardHistory')) hideClipboard();
+    if (!e.target.closest('#notifyCenter')) hideNotify();
+  });
+  // Keybinds modal
+  const kbAdd = $('kbAdd');
+  if (kbAdd) kbAdd.addEventListener('click', function () {
+    const combo = $('kbCombo').value.trim();
+    const cmd = $('kbCmd').value.trim();
+    if (combo && cmd) { keybinds.push({ combo: combo, cmd: cmd }); saveKeybinds(); renderKeybinds(); $('kbCombo').value = ''; $('kbCmd').value = ''; }
+  });
+  const kbClose = $('kbClose');
+  if (kbClose) kbClose.addEventListener('click', hideKeybinds);
+  // Right wing click opens notify center
+  const wingRight = document.querySelector('.wing-right');
+  if (wingRight) wingRight.addEventListener('click', function (e) { if (e.target.closest('.status-item, #langBtn')) return; showNotify(); });
+
   $('launcher').addEventListener('mousedown', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('launcher-shade')) {
       closeLauncher();
@@ -828,6 +890,7 @@ function init() {
   requestSystem();
   setInterval(requestWindows, 900);
   setInterval(requestSystem, 12000);
+  setInterval(pollFlags, 700);
 }
 
 window.addEventListener('DOMContentLoaded', init);
@@ -908,3 +971,94 @@ window.addEventListener('DOMContentLoaded', init);
   }
   draw();
 })();
+
+/* ---------- Extra desktop features (polling + UI) ---------- */
+let keybinds = [];
+function loadKeybinds() {
+  try {
+    const raw = localStorage.getItem('suraKeybinds');
+    keybinds = raw ? JSON.parse(raw) : [
+      { combo: 'Super+K', cmd: 'keybinds' },
+      { combo: 'Print', cmd: 'screenshot' }
+    ];
+  } catch (e) { keybinds = []; }
+}
+function saveKeybinds() {
+  localStorage.setItem('suraKeybinds', JSON.stringify(keybinds));
+  post({ cmd: 'saveKeybinds', data: JSON.stringify(keybinds) });
+}
+function renderKeybinds() {
+  const box = $('kbList');
+  if (!box) return;
+  box.innerHTML = '';
+  keybinds.forEach(function (kb, i) {
+    const row = document.createElement('div');
+    row.className = 'sura-row';
+    row.innerHTML = '<span>' + escapeHtml(kb.combo) + ' → ' + escapeHtml(kb.cmd) + '</span>';
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.addEventListener('click', function () { keybinds.splice(i, 1); saveKeybinds(); renderKeybinds(); });
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+function showKeybinds() { loadKeybinds(); renderKeybinds(); $('keybindsModal').classList.add('show'); }
+function hideKeybinds() { $('keybindsModal').classList.remove('show'); }
+
+function showLock() { $('lockScreen').classList.add('show'); }
+function hideLock() { $('lockScreen').classList.remove('show'); }
+function showPower() { $('powerMenu').classList.add('show'); }
+function hidePower() { $('powerMenu').classList.remove('show'); }
+function showNotify() { $('notifyCenter').classList.add('show'); }
+function hideNotify() { $('notifyCenter').classList.remove('show'); }
+function showCalendar() {
+  const g = $('calendarGrid');
+  const now = new Date();
+  g.textContent = now.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', { month: 'long', year: 'numeric', day: 'numeric', weekday: 'long' });
+  $('calendarPopup').classList.add('show');
+}
+function hideCalendar() { $('calendarPopup').classList.remove('show'); }
+function showClipboard() { $('clipboardHistory').classList.add('show'); }
+function hideClipboard() { $('clipboardHistory').classList.remove('show'); }
+
+function showOsd(text) {
+  const el = $('osd');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(function () { el.classList.remove('show'); }, 1200);
+}
+
+let lastToast = '';
+let lastOsd = '';
+let lastScreenshot = '';
+function pollFlags() {
+  // Toast from WM
+  fetch('file:///tmp/sura-toast').then(function (r) { return r.text(); }).then(function (t) {
+    if (t && t !== lastToast) { lastToast = t; showToast(t); try { fetch('file:///tmp/sura-toast-clear'); } catch (e) {} }
+  }).catch(function () {});
+  // OSD
+  fetch('file:///tmp/sura-osd').then(function (r) { return r.text(); }).then(function (t) {
+    if (t && t !== lastOsd) { lastOsd = t; showOsd(t); }
+  }).catch(function () {});
+  // Lock
+  fetch('file:///tmp/sura-shell-lock').then(function (r) { return r.text(); }).then(function (t) {
+    if (t) { showLock(); try { fetch('file:///tmp/sura-shell-lock-clear'); } catch (e) {} }
+  }).catch(function () {});
+  // Power
+  fetch('file:///tmp/sura-shell-power').then(function (r) { return r.text(); }).then(function (t) {
+    if (t) { showPower(); try { fetch('file:///tmp/sura-shell-power-clear'); } catch (e) {} }
+  }).catch(function () {});
+  // Keybinds
+  fetch('file:///tmp/sura-shell-keybinds').then(function (r) { return r.text(); }).then(function (t) {
+    if (t) { showKeybinds(); try { fetch('file:///tmp/sura-shell-keybinds-clear'); } catch (e) {} }
+  }).catch(function () {});
+  // Clipboard
+  fetch('file:///tmp/sura-shell-clipboard').then(function (r) { return r.text(); }).then(function (t) {
+    if (t) { showClipboard(); try { fetch('file:///tmp/sura-shell-clipboard-clear'); } catch (e) {} }
+  }).catch(function () {});
+  // Overview
+  fetch('file:///tmp/sura-shell-overview').then(function (r) { return r.text(); }).then(function (t) {
+    if (t) { closeLauncher(); openLauncher(); try { fetch('file:///tmp/sura-shell-overview-clear'); } catch (e) {} }
+  }).catch(function () {});
+}

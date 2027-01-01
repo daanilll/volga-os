@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sura Orbit</title>
 <style>{{STYLE}}</style>
+<style>
+.sura-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:1000}
+.sura-overlay.show{display:flex}
+.sura-card{background:#14171D;border:1px solid #32363F;border-radius:12px;padding:20px;color:#F8FAFC;min-width:320px}
+.sura-wide{min-width:520px;max-width:90vw}
+.sura-list{max-height:40vh;overflow:auto;margin:10px 0}
+.sura-list button{display:block;width:100%;text-align:left;background:#181A1F;border:1px solid #32363F;color:#F8FAFC;padding:8px;margin:4px 0;border-radius:8px;cursor:pointer}
+.sura-row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.sura-row input{background:#181A1F;border:1px solid #32363F;color:#F8FAFC;padding:6px;border-radius:6px}
+.sura-clock{font-size:48px;text-align:center}
+.sura-date{text-align:center;margin-bottom:12px;color:#9CA3AF}
+.sura-panel{position:fixed;top:56px;right:12px;background:#14171D;border:1px solid #32363F;border-radius:12px;padding:12px;min-width:260px;display:none;z-index:900;color:#F8FAFC}
+.sura-panel.show{display:block}
+.sura-popup{position:fixed;top:56px;right:12px;background:#14171D;border:1px solid #32363F;border-radius:12px;padding:12px;display:none;z-index:900;color:#F8FAFC}
+.sura-popup.show{display:block}
+.sura-osd{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#14171D;border:1px solid #32363F;border-radius:12px;padding:10px 16px;color:#F8FAFC;display:none;z-index:950}
+.sura-osd.show{display:block}
+</style>
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -244,6 +262,56 @@
 
 <div id="ctxmenu" class="ctxmenu" role="menu"></div>
 <div id="toast" class="toast"></div>
+
+<div id="osd" class="sura-osd" aria-hidden="true"></div>
+
+<div id="lockScreen" class="sura-overlay" aria-hidden="true">
+  <div class="sura-card">
+    <div class="sura-clock" id="lockClock">00:00</div>
+    <div class="sura-date" id="lockDate">01.01</div>
+    <input id="lockPass" type="password" placeholder="Пароль" />
+    <button id="lockUnlock">Разблокировать</button>
+  </div>
+</div>
+
+<div id="powerMenu" class="sura-overlay" aria-hidden="true">
+  <div class="sura-card sura-list">
+    <button data-action="lock">Заблокировать</button>
+    <button data-action="logout">Выйти из сессии</button>
+    <button data-action="reboot">Перезагрузить</button>
+    <button data-action="shutdown">Выключить</button>
+    <button data-action="cancel">Отмена</button>
+  </div>
+</div>
+
+<div id="notifyCenter" class="sura-panel" aria-hidden="true">
+  <div class="sura-panel-title">Центр уведомлений</div>
+  <div class="sura-row"><span>Wi-Fi</span><input type="checkbox" id="ncWifi"></div>
+  <div class="sura-row"><span>Bluetooth</span><input type="checkbox" id="ncBt"></div>
+  <div class="sura-row"><span>Ночной свет</span><input type="checkbox" id="ncNight"></div>
+  <div class="sura-row"><span>Не беспокоить</span><input type="checkbox" id="ncDnd"></div>
+  <div class="sura-row"><label>Громкость</label><input type="range" id="ncVol" min="0" max="100"></div>
+  <div class="sura-row"><label>Яркость</label><input type="range" id="ncBright" min="0" max="100"></div>
+  <div id="notifyList" class="sura-list"></div>
+  <button id="ncClear">Очистить всё</button>
+</div>
+
+<div id="calendarPopup" class="sura-popup" aria-hidden="true"><div id="calendarGrid"></div></div>
+
+<div id="clipboardHistory" class="sura-popup" aria-hidden="true"><div id="clipList"></div></div>
+
+<div id="keybindsModal" class="sura-overlay" aria-hidden="true">
+  <div class="sura-card sura-wide">
+    <div class="sura-panel-title">Горячие клавиши Sura Orbit</div>
+    <div id="kbList" class="sura-list"></div>
+    <div class="sura-row">
+      <input id="kbCombo" placeholder="Комбинация (например Super+K)">
+      <input id="kbCmd" placeholder="Команда">
+      <button id="kbAdd">Добавить</button>
+    </div>
+    <button id="kbClose">Закрыть</button>
+  </div>
+</div>
 
 <script>
 window.__APPS__ = {{APPS_JSON}};

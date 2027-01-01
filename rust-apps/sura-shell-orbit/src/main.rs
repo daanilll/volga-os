@@ -10,6 +10,9 @@ use webkit2gtk::{
 };
 
 mod backend;
+fn dirs_home() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
+}
 use backend::{
     apps_json, battery_json, clean_exec, desktop_json, focus_window, minimize_window,
     newyear_enabled, pinned_json, save_pinned, set_desktop, system_info_json, windows_json,
@@ -146,6 +149,38 @@ fn handle_message(webview: &WebView, msg: &str) {
         "setDesktop" => {
             if let Some(d) = v.get("desktop").and_then(|x| x.as_u64()) {
                 set_desktop(d as u32);
+            }
+        }
+        "setVolume" => {
+            if let Some(val) = v.get("value").and_then(|x| x.as_i64()) {
+                let _ = Command::new("pactl").args(["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", val)]).spawn();
+            }
+        }
+        "setBrightness" => {
+            if let Some(val) = v.get("value").and_then(|x| x.as_i64()) {
+                let _ = Command::new("brightnessctl").args(["set", &format!("{}%", val)]).spawn();
+            }
+        }
+        "setNightLight" => {
+            if let Some(on) = v.get("value").and_then(|x| x.as_bool()) {
+                if on {
+                    let _ = Command::new("redshift").args(["-O", "3500"]).spawn();
+                } else {
+                    let _ = Command::new("redshift").arg("-x").spawn();
+                }
+            }
+        }
+        "setWifi" => {
+            // best-effort toggle via nmcli not guaranteed; no-op placeholder
+        }
+        "setBt" => {
+            // best-effort; no-op placeholder
+        }
+        "saveKeybinds" => {
+            if let Some(data) = v.get("data").and_then(|x| x.as_str()) {
+                let path = dirs_home() + "/.config/sura-orbit/keybinds.json";
+                let _ = std::fs::create_dir_all(dirs_home() + "/.config/sura-orbit");
+                let _ = std::fs::write(path, data);
             }
         }
         _ => {}
