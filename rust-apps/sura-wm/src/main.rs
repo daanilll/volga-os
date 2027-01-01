@@ -22,13 +22,13 @@ const DESKTOPS: u32 = 4;
 const TOP_BAR: u16 = 0;
 const DOCK_H: u16 = 0;
 
-const C_BG: u32 = 0x0D1322;
-const C_ACCENT: u32 = 0x5882FA;
-const C_BORDER: u32 = 0x1E2A44;
-const C_TITLE_ACTIVE: u32 = 0x14234A;
-const C_TITLE_INACTIVE: u32 = 0x0D1322;
-const C_TEXT_ACTIVE: u32 = 0xEAF1FF;
-const C_TEXT_INACTIVE: u32 = 0x9FB0D0;
+const C_BG: u32 = 0x181A1F;
+const C_ACCENT: u32 = 0x9CA3AF;
+const C_BORDER: u32 = 0x262A34;
+const C_TITLE_ACTIVE: u32 = 0x14171D;
+const C_TITLE_INACTIVE: u32 = 0x14171D;
+const C_TEXT_ACTIVE: u32 = 0xF8FAFC;
+const C_TEXT_INACTIVE: u32 = 0x9CA3AF;
 
 // X11 keysyms
 const XK_TAB: u32 = 0xff09;
@@ -567,24 +567,12 @@ impl Wm {
         let mut surface = ImageSurface::create(CairoFormat::Rgb24, tw.max(1), th.max(1))?;
         let cr = CairoContext::new(&surface)?;
 
-        // Background
-        if active {
-            cr.set_source_rgb(0x10 as f64 / 255.0, 0x1c as f64 / 255.0, 0x38 as f64 / 255.0);
-        } else {
-            cr.set_source_rgb(0x0d as f64 / 255.0, 0x13 as f64 / 255.0, 0x22 as f64 / 255.0);
-        }
+        // Background: graphite titlebar (#14171D), no blue accents.
+        cr.set_source_rgb(0x14 as f64 / 255.0, 0x17 as f64 / 255.0, 0x1D as f64 / 255.0);
         cr.rectangle(0.0, 0.0, tw as f64, th as f64);
         cr.fill()?;
-        if active {
-            // Soft accent glow line at the top of the active titlebar
-            cr.set_source_rgba(0.345, 0.51, 0.98, 1.0);
-            cr.rectangle(0.0, 0.0, tw as f64, 2.0);
-            cr.fill()?;
-            cr.set_source_rgba(0.345, 0.51, 0.98, 0.22);
-            cr.rectangle(0.0, 2.0, tw as f64, 5.0);
-            cr.fill()?;
-        }
-        cr.set_source_rgba(if active { 0.345 } else { 0.18 }, if active { 0.51 } else { 0.24 }, if active { 0.98 } else { 0.32 }, 0.9);
+        // Bottom border (#262A34).
+        cr.set_source_rgb(0x26 as f64 / 255.0, 0x2A as f64 / 255.0, 0x34 as f64 / 255.0);
         cr.rectangle(0.0, (th - 1) as f64, tw as f64, 1.0);
         cr.fill()?;
 
@@ -600,7 +588,7 @@ impl Wm {
         for (id, bx) in btn_rects {
             let cx = bx + bw / 2.0;
             if hover == id {
-                let (r, gg, b) = if id == 3 { (0.89, 0.29, 0.35) } else { (0.345, 0.51, 0.98) };
+                let (r, gg, b) = if id == 3 { (0.89, 0.29, 0.35) } else { (0.61, 0.64, 0.69) };
                 cr.set_source_rgba(r, gg, b, if id == 3 { 0.85 } else { 0.42 });
                 rounded_rect(&cr, bx + 4.0, 4.0, bw - 8.0, th_f - 8.0, 7.0);
                 cr.fill()?;
@@ -630,7 +618,7 @@ impl Wm {
             }
         }
         // Thin separators only between the buttons.
-        cr.set_source_rgba(0.345, 0.51, 0.98, if active { 0.30 } else { 0.16 });
+        cr.set_source_rgba(0.61, 0.64, 0.69, if active { 0.30 } else { 0.16 });
         cr.set_line_width(1.0);
         for bx in [min_x, max_x] {
             cr.move_to(bx + 0.5, 8.0);
@@ -643,7 +631,7 @@ impl Wm {
         let icon_x = 14.0;
         let icon_y = (th_f - icon_size) / 2.0;
         rounded_rect(&cr, icon_x, icon_y, icon_size, icon_size, 6.0);
-        cr.set_source_rgba(0.345, 0.51, 0.98, if active { 0.95 } else { 0.55 });
+        cr.set_source_rgba(0.61, 0.64, 0.69, if active { 0.95 } else { 0.55 });
         cr.fill()?;
         let glyph = match w.title.as_str() {
             t if t.starts_with("VTerminal") => ">_",
@@ -760,7 +748,12 @@ impl Wm {
             if let Ok(r) = a.reply() {
                 if let Ok(p) = self.conn.get_property(false, client, r.atom, AtomEnum::ANY, 0, 4) {
                     if let Ok(rep) = p.reply() {
-                        if !rep.value.is_empty() { return true; }
+                        if let Some(vals) = rep.value32() {
+                            let v: Vec<u32> = vals.collect();
+                            if v.len() >= 4 && v.iter().any(|&x| x != 0) {
+                                return true;
+                            }
+                        }
                     }
                 }
             }
@@ -903,7 +896,7 @@ impl Wm {
         // never shrunk below their requested size (Qt apps do not reflow their
         // content when the window is made smaller than their minimum); tall
         // windows keep their height and start right under the top panel.
-        if geom.x <= 1 && geom.y <= 1 {
+        if true {
             let work_w = self.screen_w;
             let work_h = self.screen_h.saturating_sub(TOP_BAR + DOCK_H);
             if cw > work_w {
@@ -1873,6 +1866,17 @@ fn main() -> Res<()> {
         keycodes: HashMap::new(),
     };
     wm.init()?;
+    // Background XRandR handler: keep the virtual monitor in sync with the
+    // host/QEMU window size so the resolution auto-stretches.
+    std::thread::spawn(|| {
+        loop {
+            let _ = std::process::Command::new("xrandr")
+                .args(["--output", "Virtual-1", "--auto"])
+                .output();
+            let _ = std::process::Command::new("xrandr").arg("--auto").output();
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
     eprintln!("sura-wm: started on display {}", std::env::var("DISPLAY").unwrap_or_default());
 
     loop {

@@ -34,7 +34,20 @@ setxkbmap -layout "${KB_LAYOUT:-us,ru}" -option "${KB_OPT:-grp:alt_shift_toggle}
 # Use the preferred mode of the connected output. Some VMs start Xorg at 640x480.
 if command -v xrandr >/dev/null 2>&1; then
     xrandr --auto >/dev/null 2>&1 || true
+    xrandr --output Virtual-1 --auto >/dev/null 2>&1 || true
     sleep 0.4
+fi
+
+# Background XRandR handler: auto-stretch the virtual monitor when the host
+# window (QEMU) is resized.
+if command -v xrandr >/dev/null 2>&1; then
+    (
+        while :; do
+            xrandr --output Virtual-1 --auto >/dev/null 2>&1 || xrandr --auto >/dev/null 2>&1 || true
+            sleep 2
+        done
+    ) &
+    XRANDR_PID=$!
 fi
 
 # Screen blanking / DPMS timeout saved by volga-settings
@@ -103,6 +116,7 @@ cleanup() {
     kill "$WM_PID" 2>/dev/null
     [ -n "$PICOM_PID" ] && kill "$PICOM_PID" 2>/dev/null
     [ -n "$DUNST_PID" ] && kill "$DUNST_PID" 2>/dev/null
+    [ -n "$XRANDR_PID" ] && kill "$XRANDR_PID" 2>/dev/null
     rm -f /tmp/sura-session.pid
     exit 0
 }
