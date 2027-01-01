@@ -14,7 +14,7 @@ use pangocairo::functions::{create_layout, show_layout};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-const TITLE_H: u16 = 34;
+const TITLE_H: u16 = 28;
 const BTN_W: f64 = 30.0;
 const DESKTOPS: u32 = 4;
 // Sura Orbit draws floating HUD wings and a bottom capsule over the desktop;
@@ -838,6 +838,70 @@ impl Wm {
         Ok(())
     }
 
+    fn apply_rounded_shape(&self, frame: Window, fw: u16, fh: u16) {
+        use x11rb::protocol::shape::{self as xshape, SK, SO};
+        use x11rb::protocol::xproto::Rectangle;
+        let radius: usize = 12;
+        if fw < (radius as u16 * 2) || fh < (radius as u16 * 2) {
+            return;
+        }
+        let r = radius;
+        let mut insets: Vec<usize> = Vec::with_capacity(fh as usize);
+        for y in 0..fh as usize {
+            let d = if y < r {
+                y
+            } else if y >= fh as usize - r {
+                fh as usize - 1 - y
+            } else {
+                r // middle -> inset 0 path handled below
+            };
+            let inset = if y >= r && y < fh as usize - r {
+                0usize
+            } else {
+                let yc = d as f64 + 0.5;
+                let center = r as f64;
+                let dy = (yc - center).abs();
+                let half = (r as f64 * r as f64 - dy * dy).sqrt();
+                let ins = r as f64 - half;
+                ins.round() as usize
+            };
+            insets.push(inset);
+        }
+        let mut rects: Vec<Rectangle> = Vec::new();
+        let mut i = 0usize;
+        while i < fh as usize {
+            let inset = insets[i];
+            let mut j = i + 1;
+            while j < fh as usize && insets[j] == inset {
+                j += 1;
+            }
+            let width = (fw as usize).saturating_sub(inset * 2);
+            if width > 0 {
+                rects.push(Rectangle {
+                    x: inset as i16,
+                    y: i as i16,
+                    width: width as u16,
+                    height: (j - i) as u16,
+                });
+            }
+            i = j;
+        }
+        if rects.is_empty() {
+            return;
+        }
+        let _ = xshape::rectangles(
+            &self.conn,
+            SO::SET,
+            SK::BOUNDING,
+            x11rb::protocol::xproto::ClipOrdering::UNSORTED,
+            frame,
+            0,
+            0,
+            &rects,
+        );
+        let _ = self.conn.flush();
+    }
+
     fn is_csd(&self, client: Window) -> bool {
         if let Ok(a) = self.conn.intern_atom(false, b"_GTK_FRAME_EXTENTS") {
             if let Ok(r) = a.reply() {
@@ -966,8 +1030,9 @@ impl Wm {
                 let mut h = geom.height.max(420) as u32;
                 if w > self.screen_w as u32 * 8 / 10 { w = self.screen_w as u32 * 8 / 10; }
                 if h > work_h as u32 * 8 / 10 { h = work_h as u32 * 8 / 10; }
+                let offset = (self.windows.len() as i32) * 24;
                 let x = (self.screen_w as i32 - w as i32) / 2;
-                let y = TOP_BAR as i32 + ((work_h as i32 - h as i32) / 2).max(0);
+                let y = (((self.screen_h as i32 - h as i32) / 2).max(56)) + offset;
                 (x as i16, y as i16, w as u16, h as u16)
             };
             let _ = self.conn.configure_window(
@@ -1004,12 +1069,11 @@ impl Wm {
             }
             let fw_tmp = cw.saturating_add(2);
             let fh_tmp = ch.saturating_add(TITLE_H).saturating_add(2);
-            fx = ((work_w.saturating_sub(fw_tmp)) / 2) as i16;
-            fy = if fh_tmp > work_h {
-                TOP_BAR as i16
-            } else {
-                TOP_BAR as i16 + ((work_h.saturating_sub(fh_tmp)) / 2) as i16
-            };
+            // Strict centering: ignore any (0,0) request, keep a safe top
+            // margin away from the HUD wings, offset each next window by 24 px.
+            let offset = (self.windows.len() as i32) * 24;
+            fx = ((self.screen_w as i32 - fw_tmp as i32) / 2) as i16;
+            fy = (((self.screen_h as i32 - fh_tmp as i32) / 2).max(56) + offset) as i16;
         }
         let fw = cw.saturating_add(2);
         let fh = ch.saturating_add(TITLE_H).saturating_add(2);
@@ -1092,6 +1156,8 @@ impl Wm {
             )?;
             grips.push((grip, dir));
         }
+
+        self.apply_rounded_shape(frame, fw, fh);
 
         self.windows.push(Win {
             client,
@@ -1249,6 +1315,7 @@ impl Wm {
                         .width(sw as u32)
                         .height(sh as u32),
                 )?;
+                self.apply_rounded_shape(w.frame, sw, sh);
                 self.layout_frame(idx)?;
             }
         } else {
@@ -1263,6 +1330,7 @@ impl Wm {
                     .width(self.screen_w as u32)
                     .height(wh as u32),
             )?;
+            self.apply_rounded_shape(w.frame, self.screen_w, wh);
             self.layout_frame(idx)?;
         }
         let _ = self.update_wm_state(idx);
@@ -1295,6 +1363,7 @@ impl Wm {
                 .width(nw as u32)
                 .height(nh as u32),
         )?;
+        self.apply_rounded_shape(w.frame, nw, nh);
         self.layout_frame(idx)?;
         let _ = self.update_wm_state(idx);
         self.conn.flush()?;
@@ -1394,10 +1463,19 @@ impl Wm {
             let (mut fx, mut fy, mut fw, mut fh) = self.frame_geom(w.frame)?;
             let mask = e.value_mask;
             if mask.contains(ConfigWindow::X) {
-                fx = (e.x as i16).saturating_sub(1);
+                if e.x == 0 {
+                    fx = ((self.screen_w as i32 - fw as i32) / 2) as i16;
+                } else {
+                    fx = (e.x as i16).saturating_sub(1);
+                }
             }
             if mask.contains(ConfigWindow::Y) {
-                fy = (e.y as i16).saturating_sub(TITLE_H as i16 + 1);
+                if e.y == 0 {
+                    let offset = (idx as i32) * 24;
+                    fy = (((self.screen_h as i32 - fh as i32) / 2).max(56) + offset) as i16;
+                } else {
+                    fy = (e.y as i16).saturating_sub(TITLE_H as i16 + 1);
+                }
             }
             if mask.contains(ConfigWindow::WIDTH) {
                 fw = (e.width as u16).max(220).saturating_add(2);
@@ -1417,6 +1495,7 @@ impl Wm {
                     .width(fw as u32)
                     .height(fh as u32),
             )?;
+            self.apply_rounded_shape(w.frame, fw, fh);
             self.layout_frame(idx)?;
             let _ = self.update_wm_state(idx);
             self.conn.flush()?;
@@ -1860,6 +1939,7 @@ impl Wm {
                                 .width(w as u32)
                                 .height(h as u32),
                         );
+                        self.apply_rounded_shape(frame, w as u16, h as u16);
                         self.windows[idx].maximized = false;
                         self.windows[idx].saved = None;
                         let _ = self.layout_frame(idx);

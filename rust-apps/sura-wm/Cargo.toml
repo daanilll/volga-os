@@ -4,7 +4,7 @@ version = "1.0.5"
 edition = "2021"
 
 [dependencies]
-x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
+x11rb = { version = "0.13", features = ["allow-unsafe-code", "shape"] }
 libc = "0.2"
 cairo-rs = { version = "0.22", features = ["png"] }
 pango = "0.22"
