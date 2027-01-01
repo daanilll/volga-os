@@ -1,15 +1,28 @@
-use gtk::prelude::*;
-use gtk::{Window, WindowType, cairo};
-use gdk::prelude::*;
-use webkit2gtk::{WebView, WebViewExt, UserContentManager, UserContentManagerExt};
-use javascriptcore::ValueExt;
 use gdk::RGBA;
-use serde_json::json;
+use gtk::prelude::*;
+use gtk::{Window, WindowType};
+use javascriptcore::ValueExt;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
+use webkit2gtk::{
+    SettingsExt, UserContentManager, UserContentManagerExt, WebView, WebViewExt,
+};
 
 mod backend;
-use backend::{apps_json, desktop_json, battery_json, resolve_icon, battery_info};
+use backend::{
+    apps_json, battery_json, clean_exec, desktop_json, focus_window, minimize_window,
+    pinned_json, save_pinned, set_desktop, system_info_json, windows_json,
+};
+
+fn run_js(webview: &WebView, script: &str) {
+    let _ = webview.run_javascript(script, None::<&webkit2gtk::gio::Cancellable>, |_| {});
+}
+
+fn call_js_json(webview: &WebView, func: &str, json: &str) {
+    let script = format!("window.{} && window.{}({});", func, func, json);
+    run_js(webview, &script);
+}
 
 fn main() {
     gtk::init().expect("gtk init");
@@ -18,7 +31,13 @@ fn main() {
     ucm.register_script_message_handler("sura");
 
     let webview = WebView::with_user_content_manager(&ucm);
-    webview.set_background_color(&RGBA::new(0.0, 0.0, 0.0, 0.0));
+    // The window is opaque and draws its own space wallpaper, so the HUD has no
+    // black square behind it even without a compositor.
+    webview.set_background_color(&RGBA::new(0.027, 0.043, 0.071, 1.0));
+    if let Some(settings) = WebViewExt::settings(&webview) {
+        settings.set_allow_file_access_from_file_urls(true);
+        settings.set_allow_universal_access_from_file_urls(true);
+    }
 
     let css = include_str!("../assets/style.css");
     let js = include_str!("../assets/app.js");
@@ -27,22 +46,30 @@ fn main() {
     let apps = apps_json();
     let desktop = desktop_json();
     let battery = battery_json();
+    let pinned = pinned_json();
+    let system = system_info_json();
+    let windows = windows_json();
 
     let full_html = html
         .replace("{{STYLE}}", css)
-        .replace("{{SCRIPT}}", js)
         .replace("{{APPS_JSON}}", &apps)
         .replace("{{DESKTOP_JSON}}", &desktop)
-        .replace("{{BATTERY_JSON}}", &battery);
+        .replace("{{BATTERY_JSON}}", &battery)
+        .replace("{{PINNED_JSON}}", &pinned)
+        .replace("{{SYSTEM_JSON}}", &system)
+        .replace("{{WINDOWS_JSON}}", &windows)
+        .replace("{{SCRIPT}}", js);
 
-    webview.load_html(&full_html, None);
+    // A file:// base URI lets the page load local app icons from /usr/share.
+    webview.load_html(&full_html, Some("file:///"));
 
     let window = Window::new(WindowType::Toplevel);
     window.set_title("sura-desktop");
     window.set_decorated(false);
-    window.set_app_paintable(true);
+    window.set_app_paintable(false);
     window.set_type_hint(gdk::WindowTypeHint::Desktop);
     window.set_skip_taskbar_hint(true);
+    window.set_skip_pager_hint(true);
     window.set_keep_below(true);
 
     window.add(&webview);
@@ -55,15 +82,24 @@ fn main() {
         }
     });
 
-    window.connect_draw(|_, cr| {
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0);
-        cr.set_operator(cairo::Operator::Source);
-        let _ = cr.paint();
-        glib::Propagation::Proceed
-    });
-
-    window.fullscreen();
+    window.set_default_size(1280, 800);
+    window.move_(0, 0);
     window.show_all();
+    window.fullscreen();
+
+    // Sura WM grabs the Super key and writes this flag file on a short press.
+    let wv_toggle = webview.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(140), move || {
+        let flag = "/tmp/sura-shell-toggle";
+        if Path::new(flag).exists() {
+            let _ = fs::remove_file(flag);
+            run_js(
+                &wv_toggle,
+                "window.suraToggleLauncher && window.suraToggleLauncher();",
+            );
+        }
+        glib::ControlFlow::Continue
+    });
 
     gtk::main();
 }
@@ -74,22 +110,40 @@ fn handle_message(webview: &WebView, msg: &str) {
     match cmd {
         "launch" => {
             if let Some(exec) = v.get("exec").and_then(|x| x.as_str()) {
-                let _ = Command::new("sh").arg("-c").arg(exec).spawn();
+                let cmdline = clean_exec(exec);
+                if !cmdline.is_empty() {
+                    let _ = Command::new("sh").arg("-c").arg(cmdline).spawn();
+                }
             }
         }
-        "getBattery" => {
-            let info = battery_info();
-            let script = format!("window.suraReceiveBattery({});", info);
-            let _ = webview.run_javascript(&script, None::<&webkit2gtk::gio::Cancellable>, |_r| {});
+        "setPinned" => {
+            if let Some(arr) = v.get("pinned").and_then(|x| x.as_array()) {
+                let list: Vec<String> = arr
+                    .iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect();
+                let _ = save_pinned(&list);
+            }
         }
-        "resolveIcon" => {
-            if let Some(name) = v.get("name").and_then(|x| x.as_str()) {
-                let path = resolve_icon(name);
-                let script = format!(
-                    "window.suraReceiveIcon({:?}, {:?});",
-                    name, path
-                );
-                let _ = webview.run_javascript(&script, None::<&webkit2gtk::gio::Cancellable>, |_r| {});
+        "getWindows" => {
+            call_js_json(webview, "suraReceiveWindows", &windows_json());
+        }
+        "getSystem" => {
+            call_js_json(webview, "suraReceiveSystem", &system_info_json());
+        }
+        "focusWindow" => {
+            if let Some(id) = v.get("id").and_then(|x| x.as_u64()) {
+                focus_window(id as u32);
+            }
+        }
+        "minimizeWindow" => {
+            if let Some(id) = v.get("id").and_then(|x| x.as_u64()) {
+                minimize_window(id as u32);
+            }
+        }
+        "setDesktop" => {
+            if let Some(d) = v.get("desktop").and_then(|x| x.as_u64()) {
+                set_desktop(d as u32);
             }
         }
         _ => {}

@@ -1,20 +1,79 @@
-use serde_json::json;
+use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window,
+};
+use x11rb::rust_connection::RustConnection;
+use x11rb::CURRENT_TIME;
+
+#[derive(Clone, Debug)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+    pub name_ru: String,
+    pub name_en: String,
+    pub icon_path: String,
+    pub exec: String,
+    pub categories: String,
+    pub wm_class: String,
+}
+
+fn share_root() -> String {
+    std::env::var("SURA_USR_SHARE")
+        .unwrap_or_else(|_| "/usr/share".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn home_dir() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
+}
+
+fn file_url(path: &str) -> String {
+    if path.is_empty() {
+        String::new()
+    } else if path.starts_with("file://") {
+        path.to_string()
+    } else {
+        format!("file://{}", path)
+    }
+}
 
 pub fn resolve_icon(name: &str) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        return String::new();
+    }
     if name.contains('/') {
         if Path::new(name).exists() {
             return name.to_string();
         }
-        return name.to_string();
+        let share = share_root();
+        if let Some(rest) = name.strip_prefix("/usr/share/") {
+            let alt = format!("{}/{}", share, rest);
+            if Path::new(&alt).exists() {
+                return alt;
+            }
+        }
+        return String::new();
     }
-    let sizes = ["scalable", "128x128", "96x96", "64x64", "48x48", "32x32", "24x24", "22x22", "16x16"];
+    let share = share_root();
+    let sizes = [
+        "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32",
+        "24x24", "22x22", "16x16",
+    ];
     let exts = ["svg", "png", "xpm"];
-    let mut roots = vec!["/usr/share/pixmaps".to_string()];
-    if let Ok(entries) = fs::read_dir("/usr/share/icons") {
+    let mut roots = vec![format!("{}/pixmaps", share)];
+    if let Ok(entries) = fs::read_dir(format!("{}/icons", share)) {
         for e in entries.flatten() {
-            roots.push(format!("/usr/share/icons/{}", e.file_name().to_string_lossy()));
+            let p = e.path();
+            if p.is_dir() {
+                roots.push(p.to_string_lossy().to_string());
+            }
         }
     }
     for base in &roots {
@@ -34,158 +93,255 @@ pub fn resolve_icon(name: &str) -> String {
         }
     }
     for ext in &exts {
-        let p = format!("/usr/share/pixmaps/{}.{}", name, ext);
+        let p = format!("{}/{}.{}", roots[0], name, ext);
         if Path::new(&p).exists() {
             return p;
         }
     }
-    name.to_string()
+    String::new()
 }
 
-fn home_dir() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
-}
-
-pub fn desktop_json() -> String {
-    let items = vec![
-        ("install", "Install VolgaOS", "calamares", "calamares"),
-        ("terminal", "VTerminal", "vterminal", "/usr/bin/vterminal"),
-        ("settings", "Settings", "volga-settings", "/usr/bin/volga-settings"),
-        ("firefox", "Firefox", "firefox", "/usr/bin/firefox"),
-        ("files", "Files", "system-file-manager", "/usr/bin/nautilus"),
-        ("trash", "Trash", "user-trash", ""),
-    ];
-    let mut arr = Vec::new();
-    for (id, label, icon, path) in items {
-        let icon_path = resolve_icon(icon);
-        let icon_url = if icon_path.starts_with('/') {
-            format!("file://{}", icon_path)
-        } else {
-            String::new()
-        };
-        arr.push(json!({
-            "id": id,
-            "label": label,
-            "icon": icon_url,
-            "path": path,
-        }));
+fn canonical_names(id: &str, en: String, ru: String) -> (String, String) {
+    match id {
+        "firefox-esr.desktop" | "firefox.desktop" => ("Firefox".into(), "Firefox".into()),
+        "vterminal.desktop" => ("VTerminal".into(), "VTerminal".into()),
+        "volga-settings.desktop" => ("Settings".into(), "Settings".into()),
+        "volga-files.desktop" => ("Files".into(), "Files".into()),
+        "volzhskiy-ota.desktop" => ("Volzhskiy OTA".into(), "Volzhskiy OTA".into()),
+        "volga-monitor.desktop" => ("Monitor".into(), "Monitor".into()),
+        "volga-notes.desktop" => ("Notes".into(), "Notes".into()),
+        "calamares-install-debian.desktop" => ("Install VolgaOS".into(), "Install VolgaOS".into()),
+        _ => (en, ru),
     }
-    serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string())
 }
 
-pub fn apps_json() -> String {
-    let mut apps = Vec::new();
-    let mut dirs = vec!["/usr/share/applications".to_string()];
-    dirs.push(format!("{}/.local/share/applications", home_dir()));
-    for dir in dirs {
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for e in entries.flatten() {
-                let path = e.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
-                    continue;
-                }
-                if let Ok(content) = fs::read_to_string(&path) {
-                    parse_desktop(&content, &mut apps);
-                }
-            }
-        }
+fn app_rank(id: &str) -> u8 {
+    match id {
+        "firefox-esr.desktop" | "firefox.desktop" => 0,
+        "vterminal.desktop" => 1,
+        "volga-settings.desktop" => 2,
+        "volga-files.desktop" => 3,
+        "volzhskiy-ota.desktop" => 4,
+        "volga-monitor.desktop" => 5,
+        "volga-notes.desktop" => 6,
+        "calamares-install-debian.desktop" => 7,
+        _ => 20,
     }
-    // filter system utils
-    apps.retain(|a: &serde_json::Value| {
-        let name = a.get("nameEn").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
-        let exec = a.get("exec").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
-        !name.contains("picom") && !exec.contains("picom")
-            && !name.contains("xterm") && !exec.contains("xterm")
-    });
-    apps.sort_by(|a, b| {
-        let an = a.get("nameEn").and_then(|x| x.as_str()).unwrap_or("");
-        let bn = b.get("nameEn").and_then(|x| x.as_str()).unwrap_or("");
-        an.to_lowercase().cmp(&bn.to_lowercase())
-    });
-    serde_json::to_string(&apps).unwrap_or_else(|_| "[]".to_string())
 }
 
-fn parse_desktop(content: &str, apps: &mut Vec<serde_json::Value>) {
+fn parse_desktop(path: &Path, content: &str) -> Option<App> {
+    let id = path.file_name()?.to_string_lossy().to_string();
     let mut in_entry = false;
-    let mut name = String::new();
-    let mut name_ru = String::new();
-    let mut name_en = String::new();
+    let mut name_default = String::new();
+    let mut name_ru_raw = String::new();
+    let mut name_en_raw = String::new();
     let mut icon = String::new();
     let mut exec = String::new();
     let mut categories = String::new();
+    let mut entry_type = String::new();
+    let mut only_show = String::new();
+    let mut not_show = String::new();
     let mut nodisplay = false;
-    for line in content.lines() {
-        let line = line.trim();
-        if line == "[Desktop Entry]" {
-            in_entry = true;
+    let mut hidden = false;
+    let mut wm_class = String::new();
+
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
         if line.starts_with('[') {
-            in_entry = false;
+            in_entry = line == "[Desktop Entry]";
             continue;
         }
         if !in_entry {
             continue;
         }
-        if let Some(v) = line.strip_prefix("Name[ru]=") {
-            name_ru = v.to_string();
-        } else if let Some(v) = line.strip_prefix("Name[en]=") {
-            name_en = v.to_string();
-        } else if let Some(v) = line.strip_prefix("Name=") {
-            if name.is_empty() {
-                name = v.to_string();
+        let Some((key, val)) = line.split_once('=') else { continue };
+        let val = val.trim();
+        match key {
+            "Name" => name_default = val.to_string(),
+            "Name[ru]" => name_ru_raw = val.to_string(),
+            "Name[en]" | "Name[en_US]" | "Name[en_GB]" => {
+                if name_en_raw.is_empty() {
+                    name_en_raw = val.to_string();
+                }
             }
-        } else if let Some(v) = line.strip_prefix("Icon=") {
-            icon = v.to_string();
-        } else if let Some(v) = line.strip_prefix("Exec=") {
-            exec = v.to_string();
-        } else if let Some(v) = line.strip_prefix("Categories=") {
-            categories = v.to_string();
-        } else if let Some(v) = line.strip_prefix("NoDisplay=") {
-            if v.to_lowercase() == "true" {
-                nodisplay = true;
-            }
+            "Icon" => icon = val.to_string(),
+            "Exec" => exec = val.to_string(),
+            "Categories" => categories = val.to_string(),
+            "Type" => entry_type = val.to_string(),
+            "OnlyShowIn" => only_show = val.to_string(),
+            "NotShowIn" => not_show = val.to_string(),
+            "NoDisplay" => nodisplay = val.eq_ignore_ascii_case("true"),
+            "Hidden" => hidden = val.eq_ignore_ascii_case("true"),
+            "StartupWMClass" => wm_class = val.to_string(),
+            _ => {}
         }
     }
-    if nodisplay || exec.is_empty() {
-        return;
+
+    if entry_type != "Application" && !entry_type.is_empty() {
+        return None;
     }
-    if name_ru.is_empty() {
-        name_ru = name.clone();
+    if nodisplay || hidden || exec.is_empty() {
+        return None;
     }
-    if name_en.is_empty() {
-        name_en = name.clone();
+    if !only_show.is_empty()
+        && !only_show
+            .split(';')
+            .any(|s| s.eq_ignore_ascii_case("Sura") || s.eq_ignore_ascii_case("Sura-Orbit"))
+    {
+        return None;
     }
+    if not_show
+        .split(';')
+        .any(|s| s.eq_ignore_ascii_case("Sura") || s.eq_ignore_ascii_case("Sura-Orbit"))
+    {
+        return None;
+    }
+
+    let base_name = if !name_default.is_empty() {
+        name_default
+    } else if !name_en_raw.is_empty() {
+        name_en_raw.clone()
+    } else {
+        name_ru_raw.clone()
+    };
+    let mut name_en = if !name_en_raw.is_empty() {
+        name_en_raw
+    } else {
+        base_name.clone()
+    };
+    let mut name_ru = if !name_ru_raw.is_empty() {
+        name_ru_raw
+    } else {
+        name_en.clone()
+    };
     if name_en.is_empty() {
         name_en = name_ru.clone();
     }
     if name_ru.is_empty() {
         name_ru = name_en.clone();
     }
+
+    // System utilities and non-GUI helpers stay out of the fan launcher.
+    let hay = format!("{} {} {} {}", id, name_en, name_ru, exec).to_lowercase();
+    if hay.contains("picom")
+        || hay.contains("xterm")
+        || hay.contains("uxterm")
+        || hay.contains("blueman")
+        || id == "vim.desktop"
+    {
+        return None;
+    }
+
+    let (name_en, name_ru) = canonical_names(&id, name_en, name_ru);
     let icon_path = resolve_icon(if icon.is_empty() {
         "application-x-executable"
     } else {
         &icon
     });
-    let icon_url = if icon_path.starts_with('/') {
-        format!("file://{}", icon_path)
-    } else {
-        String::new()
-    };
-    apps.push(json!({
-        "nameRu": name_ru,
-        "nameEn": name_en,
-        "icon": icon_url,
-        "exec": exec,
-        "categories": categories,
-    }));
+
+    Some(App {
+        id,
+        name: name_en.clone(),
+        name_ru,
+        name_en,
+        icon_path,
+        exec,
+        categories,
+        wm_class,
+    })
 }
 
-pub fn battery_info() -> String {
-    battery_json()
+pub fn load_apps() -> Vec<App> {
+    let share = share_root();
+    let mut dirs = vec![
+        format!("{}/.local/share/applications", home_dir()),
+        format!("{}/applications", share),
+    ];
+    dirs.dedup();
+    let mut apps: Vec<App> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("desktop"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let id = match path.file_name() {
+                Some(n) => n.to_string_lossy().to_string(),
+                None => continue,
+            };
+            if seen.contains(&id) {
+                continue;
+            }
+            if let Ok(content) = fs::read_to_string(&path) {
+                if let Some(app) = parse_desktop(&path, &content) {
+                    seen.insert(id);
+                    apps.push(app);
+                }
+            }
+        }
+    }
+    apps.sort_by(|a, b| {
+        app_rank(&a.id)
+            .cmp(&app_rank(&b.id))
+            .then_with(|| a.name_en.to_lowercase().cmp(&b.name_en.to_lowercase()))
+    });
+    apps
 }
 
-pub fn battery_json() -> String {
+pub fn apps_json() -> String {
+    let apps = load_apps();
+    let arr: Vec<Value> = apps
+        .iter()
+        .map(|a| {
+            json!({
+                "id": a.id,
+                "name": a.name,
+                "nameRu": a.name_ru,
+                "nameEn": a.name_en,
+                "icon": file_url(&a.icon_path),
+                "exec": a.exec,
+                "categories": a.categories,
+            })
+        })
+        .collect();
+    serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn desktop_json() -> String {
+    let items = vec![
+        ("install", "Install VolgaOS", "volga-os", "calamares-install-debian"),
+        ("terminal", "VTerminal", "vterminal", "/usr/bin/vterminal"),
+        ("settings", "Settings", "volga-settings", "/usr/bin/volga-settings"),
+        ("files", "Files", "volga-files", "/usr/bin/volga-files"),
+    ];
+    let mut arr = Vec::new();
+    for (id, label, icon, path) in items {
+        let icon_path = resolve_icon(icon);
+        arr.push(json!({
+            "id": id,
+            "label": label,
+            "icon": file_url(&icon_path),
+            "path": path,
+        }));
+    }
+    serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn clean_exec(exec: &str) -> String {
+    exec.split_whitespace()
+        .filter(|t| !(t.starts_with('%') && t.len() == 2))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn battery_values() -> (u32, bool, bool) {
     let mut percent = 0;
     let mut charging = false;
     let mut found = false;
@@ -205,5 +361,292 @@ pub fn battery_json() -> String {
             }
         }
     }
+    (percent, charging, found)
+}
+
+pub fn battery_json() -> String {
+    let (percent, charging, found) = battery_values();
     json!({"percent": percent, "charging": charging, "found": found}).to_string()
+}
+
+fn read_volume() -> Option<u32> {
+    let attempts: [(&str, &[&str]); 2] = [
+        ("pactl", &["get-sink-volume", "@DEFAULT_SINK@"]),
+        ("amixer", &["get", "Master"]),
+    ];
+    for (cmd, args) in attempts {
+        let Ok(out) = Command::new(cmd).args(args).output() else { continue };
+        if !out.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        if let Some(idx) = text.find('%') {
+            let prefix = &text[..idx];
+            let digits: String = prefix
+                .chars()
+                .rev()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            if let Ok(v) = digits.parse::<u32>() {
+                return Some(v.min(100));
+            }
+        }
+    }
+    None
+}
+
+fn network_up() -> bool {
+    if let Ok(entries) = fs::read_dir("/sys/class/net") {
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name == "lo" {
+                continue;
+            }
+            let state = fs::read_to_string(e.path().join("operstate")).unwrap_or_default();
+            if state.trim() == "up" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn system_info_json() -> String {
+    let (battery_percent, charging, battery_found) = battery_values();
+    let volume = read_volume().unwrap_or(70);
+    json!({
+        "wifi": network_up(),
+        "volume": volume,
+        "batteryPercent": battery_percent,
+        "charging": charging,
+        "batteryFound": battery_found,
+    })
+    .to_string()
+}
+
+fn pinned_path() -> PathBuf {
+    PathBuf::from(home_dir()).join(".config/sura-orbit/pinned.json")
+}
+
+fn default_pinned() -> Vec<String> {
+    vec![
+        "firefox-esr.desktop".to_string(),
+        "vterminal.desktop".to_string(),
+        "volga-settings.desktop".to_string(),
+        "volga-files.desktop".to_string(),
+    ]
+}
+
+pub fn pinned_json() -> String {
+    if let Ok(text) = fs::read_to_string(pinned_path()) {
+        if let Ok(list) = serde_json::from_str::<Vec<String>>(&text) {
+            return serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string());
+        }
+    }
+    serde_json::to_string(&default_pinned()).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn save_pinned(list: &[String]) -> Result<(), String> {
+    let path = pinned_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut unique: Vec<String> = Vec::new();
+    for id in list {
+        let id = id.trim();
+        if !id.is_empty() && !unique.iter().any(|x| x == id) {
+            unique.push(id.to_string());
+        }
+    }
+    let text = serde_json::to_string_pretty(&unique).map_err(|e| e.to_string())?;
+    fs::write(&path, format!("{}\n", text)).map_err(|e| e.to_string())
+}
+
+fn intern(conn: &RustConnection, name: &str) -> Atom {
+    conn.intern_atom(false, name.as_bytes())
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .map(|r| r.atom)
+        .unwrap_or(0)
+}
+
+fn get_u32(conn: &RustConnection, win: Window, prop: Atom, typ: AtomEnum) -> Vec<u32> {
+    conn.get_property(false, win, prop, typ, 0, 1024)
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .and_then(|r| r.value32().map(|v| v.collect()))
+        .unwrap_or_default()
+}
+
+fn get_text<A: Into<Atom>, B: Into<Atom>>(
+    conn: &RustConnection,
+    win: Window,
+    prop: A,
+    typ: B,
+) -> String {
+    conn.get_property(false, win, prop, typ, 0, 1024)
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .map(|r| String::from_utf8_lossy(&r.value).to_string())
+        .unwrap_or_default()
+}
+
+fn wm_class_of(conn: &RustConnection, win: Window) -> String {
+    let raw = get_text(conn, win, AtomEnum::WM_CLASS, AtomEnum::STRING);
+    raw.split('\0')
+        .filter(|s| !s.trim().is_empty())
+        .last()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase()
+}
+
+fn title_of(conn: &RustConnection, win: Window, net_wm_name: Atom, utf8: Atom) -> String {
+    let t = get_text(conn, win, net_wm_name, utf8);
+    if !t.trim().is_empty() {
+        return t;
+    }
+    get_text(conn, win, AtomEnum::WM_NAME, AtomEnum::STRING)
+        .trim()
+        .to_string()
+}
+
+fn exec_basename(exec: &str) -> String {
+    exec.split_whitespace()
+        .next()
+        .unwrap_or("")
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+fn match_app<'a>(apps: &'a [App], class: &str, title: &str) -> Option<&'a App> {
+    let cls = class.trim().to_lowercase();
+    let title_l = title.trim().to_lowercase();
+    if !cls.is_empty() {
+        if let Some(a) = apps.iter().find(|a| {
+            let id_base = a.id.trim_end_matches(".desktop").to_lowercase();
+            id_base == cls
+                || a.wm_class.to_lowercase() == cls
+                || exec_basename(&a.exec) == cls
+        }) {
+            return Some(a);
+        }
+    }
+    if !title_l.is_empty() {
+        if let Some(a) = apps.iter().find(|a| {
+            let n = a.name_en.to_lowercase();
+            !n.is_empty() && title_l.starts_with(&n)
+        }) {
+            return Some(a);
+        }
+    }
+    None
+}
+
+pub fn windows_json() -> String {
+    let empty = json!({"windows": [], "active": 0, "desktop": 0, "desktops": 4}).to_string();
+    let Ok((conn, screen_num)) = RustConnection::connect(None) else {
+        return empty;
+    };
+    let root = conn.setup().roots[screen_num].root;
+    let net_client_list = intern(&conn, "_NET_CLIENT_LIST");
+    let net_active_window = intern(&conn, "_NET_ACTIVE_WINDOW");
+    let net_current_desktop = intern(&conn, "_NET_CURRENT_DESKTOP");
+    let net_number_of_desktops = intern(&conn, "_NET_NUMBER_OF_DESKTOPS");
+    let net_wm_name = intern(&conn, "_NET_WM_NAME");
+    let utf8 = intern(&conn, "UTF8_STRING");
+
+    let client_ids = get_u32(&conn, root, net_client_list, AtomEnum::WINDOW);
+    let active = get_u32(&conn, root, net_active_window, AtomEnum::WINDOW)
+        .first()
+        .copied()
+        .unwrap_or(0);
+    let desktop = get_u32(&conn, root, net_current_desktop, AtomEnum::CARDINAL)
+        .first()
+        .copied()
+        .unwrap_or(0);
+    let desktops = get_u32(&conn, root, net_number_of_desktops, AtomEnum::CARDINAL)
+        .first()
+        .copied()
+        .unwrap_or(4)
+        .max(1);
+
+    let apps = load_apps();
+    let mut windows = Vec::new();
+    for wid in client_ids {
+        let title = title_of(&conn, wid, net_wm_name, utf8);
+        let class = wm_class_of(&conn, wid);
+        let title_l = title.to_lowercase();
+        if title_l.starts_with("sura-desktop") || class.contains("sura-shell") {
+            continue;
+        }
+        let app = match_app(&apps, &class, &title);
+        windows.push(json!({
+            "id": wid,
+            "title": title,
+            "class": class,
+            "appId": app.map(|a| a.id.clone()).unwrap_or_default(),
+            "icon": app.map(|a| file_url(&a.icon_path)).unwrap_or_default(),
+        }));
+    }
+
+    json!({
+        "windows": windows,
+        "active": active,
+        "desktop": desktop,
+        "desktops": desktops,
+    })
+    .to_string()
+}
+
+fn send_root_message(window: Window, type_name: &str, data: [u32; 5]) -> bool {
+    let Ok((conn, screen_num)) = RustConnection::connect(None) else {
+        return false;
+    };
+    let root = conn.setup().roots[screen_num].root;
+    let atom = intern(&conn, type_name);
+    if atom == 0 {
+        return false;
+    }
+    let ev = ClientMessageEvent::new(32, window, atom, data);
+    let _ = conn.send_event(
+        false,
+        root,
+        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+        ev,
+    );
+    let _ = conn.flush();
+    true
+}
+
+pub fn focus_window(wid: u32) {
+    if wid != 0 {
+        send_root_message(wid, "_NET_ACTIVE_WINDOW", [2, CURRENT_TIME, 0, 0, 0]);
+    }
+}
+
+pub fn minimize_window(wid: u32) {
+    if wid != 0 {
+        send_root_message(wid, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]);
+    }
+}
+
+pub fn set_desktop(desktop: u32) {
+    if let Ok((conn, screen_num)) = RustConnection::connect(None) {
+        let root = conn.setup().roots[screen_num].root;
+        let atom = intern(&conn, "_NET_CURRENT_DESKTOP");
+        let ev = ClientMessageEvent::new(32, root, atom, [desktop, CURRENT_TIME, 0, 0, 0]);
+        let _ = conn.send_event(
+            false,
+            root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            ev,
+        );
+        let _ = conn.flush();
+    }
 }

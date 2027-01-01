@@ -17,8 +17,10 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const TITLE_H: u16 = 32;
 const BTN_W: f64 = 30.0;
 const DESKTOPS: u32 = 4;
-const TOP_BAR: u16 = 56;
-const DOCK_H: u16 = 96;
+// Sura Orbit draws floating HUD wings and a bottom capsule over the desktop;
+// windows own the full screen work area.
+const TOP_BAR: u16 = 0;
+const DOCK_H: u16 = 0;
 
 const C_BG: u32 = 0x0D1322;
 const C_ACCENT: u32 = 0x5882FA;
@@ -112,6 +114,7 @@ struct Atoms {
     net_close_window: Atom,
     net_supporting_wm_check: Atom,
     net_wm_strut: Atom,
+    net_workarea: Atom,
 }
 
 impl Atoms {
@@ -143,6 +146,7 @@ impl Atoms {
             net_close_window: intern(b"_NET_CLOSE_WINDOW")?,
             net_supporting_wm_check: intern(b"_NET_SUPPORTING_WM_CHECK")?,
             net_wm_strut: intern(b"_NET_WM_STRUT")?,
+            net_workarea: intern(b"_NET_WORKAREA")?,
         })
     }
 }
@@ -234,6 +238,14 @@ impl Wm {
         // EWMH root properties
         self.set_cardinal(self.root, self.atoms.net_number_of_desktops, DESKTOPS)?;
         self.set_cardinal(self.root, self.atoms.net_current_desktop, 0)?;
+        // The Sura Orbit shell has no reserved panels: the whole screen is work area.
+        self.conn.change_property32(
+            PropMode::REPLACE,
+            self.root,
+            self.atoms.net_workarea,
+            AtomEnum::CARDINAL,
+            &[0, 0, self.screen_w as u32, self.screen_h as u32],
+        )?;
         self.conn.change_property32(
             PropMode::REPLACE,
             self.root,
@@ -266,6 +278,7 @@ impl Wm {
             self.atoms.net_wm_name,
             self.atoms.net_close_window,
             self.atoms.net_wm_strut,
+            self.atoms.net_workarea,
         ];
         self.conn.change_property32(
             PropMode::REPLACE,
