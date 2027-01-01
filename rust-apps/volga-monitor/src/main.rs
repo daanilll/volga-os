@@ -197,6 +197,7 @@ fn main() {
             .title("Monitor")
             .default_width(980)
             .default_height(680)
+            .decorated(false)
             .build();
 
         let root = GtkBox::new(Orientation::Vertical, 0);

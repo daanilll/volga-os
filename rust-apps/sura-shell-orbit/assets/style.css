@@ -53,18 +53,18 @@ body.wp-aurora #wallpaper { filter: hue-rotate(16deg) brightness(1.07); }
 /* ---------- HUD wings ---------- */
 .wing {
   position: fixed;
-  top: 14px;
+  top: 12px;
   height: 54px;
   z-index: 30;
   filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.48)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.06));
 }
 .wing-left {
-  left: 14px;
+  left: 12px;
   width: 398px;
   --wing-poly: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%);
 }
 .wing-right {
-  right: 14px;
+  right: 12px;
   width: 456px;
   --wing-poly: polygon(34px 0, 100% 0, 100% 100%, 0 100%);
 }

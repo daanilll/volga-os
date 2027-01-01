@@ -1,7 +1,8 @@
 use gtk4::prelude::*;
 use gtk4::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, Entry, EventControllerKey, FlowBox,
-    FlowBoxChild, Label, ListBox, ListBoxRow, Orientation, ScrolledWindow, Stack, Window,
+    FlowBoxChild, GestureClick, Label, ListBox, ListBoxRow, Orientation, Popover, ScrolledWindow, Stack,
+    Widget, Window,
 };
 use gtk4::gdk::Key;
 use libadwaita as adw;
@@ -289,6 +290,7 @@ fn main() {
             .title("Files")
             .default_width(1080)
             .default_height(680)
+            .decorated(false)
             .build();
 
         let root = GtkBox::new(Orientation::Horizontal, 0);
@@ -344,28 +346,14 @@ fn main() {
         search_entry.set_width_request(190);
         let view_btn = Button::with_label("Сетка");
         let hidden_btn = Button::with_label("👁 Скрытые");
+        let btn_newdir = Button::with_label("+ Новая папка");
+        btn_newdir.add_css_class("flat");
         hidden_btn.add_css_class("flat");
         nav.append(&btn_back); nav.append(&btn_fwd); nav.append(&btn_up);
-        nav.append(&path_entry); nav.append(&search_entry); nav.append(&view_btn); nav.append(&hidden_btn);
+        nav.append(&path_entry); nav.append(&search_entry); nav.append(&btn_newdir); nav.append(&view_btn); nav.append(&hidden_btn);
         mainbox.append(&nav);
 
-        // Row 2: actions
-        let act = GtkBox::new(Orientation::Horizontal, 4);
-        act.set_margin_start(8); act.set_margin_end(8); act.set_margin_bottom(6);
-        let btn_newdir = Button::with_label("＋ Папка");
-        let btn_newfile = Button::with_label("＋ Файл");
-        let btn_rename = Button::with_label("Переименовать");
-        let btn_copy = Button::with_label("Копировать");
-        let btn_cut = Button::with_label("Вырезать");
-        let btn_paste = Button::with_label("Вставить");
-        let btn_trash = Button::with_label("Удалить");
-        let btn_clean = Button::with_label("Очистить корзину");
-        let btn_props = Button::with_label("Свойства");
-        let btn_term = Button::with_label("Терминал здесь");
-        for b in [&btn_newdir, &btn_newfile, &btn_rename] { act.append(b); }
-        for b in [&btn_copy, &btn_cut, &btn_paste] { act.append(b); }
-        for b in [&btn_trash, &btn_clean, &btn_props, &btn_term] { act.append(b); }
-        mainbox.append(&act);
+        // Single clean navigation row only; file actions live in right-click context menu.
 
         // Content stack: grid and list
         let stack = Stack::new();
@@ -535,11 +523,11 @@ fn main() {
                 });
             });
         }
-        // New file
-        {
+        // New file action (used by context menu)
+        let do_newfile: Rc<dyn Fn()> = {
             let s = state.clone();
             let w = window.clone();
-            btn_newfile.connect_clicked(move |_| {
+            Rc::new(move || {
                 let cur = s.borrow().current.clone();
                 let s2 = s.clone();
                 prompt(&w, "Новый файл", "файл.txt", move |name| {
@@ -549,8 +537,8 @@ fn main() {
                         Err(e) => status(&s2, &format!("Ошибка: {}", e)),
                     }
                 });
-            });
-        }
+            })
+        };
         // Rename
         let do_rename: Rc<dyn Fn()> = {
             let s = state.clone();
@@ -571,27 +559,6 @@ fn main() {
                 });
             })
         };
-        {
-            let r = do_rename.clone();
-            btn_rename.connect_clicked(move |_| r());
-        }
-        // Copy / Cut
-        {
-            let s = state.clone();
-            btn_copy.connect_clicked(move |_| {
-                let sel = s.borrow().selected.clone();
-                if let Some(p) = sel { s.borrow_mut().clipboard = Some((p, false)); status(&s, "Скопировано в буфер"); }
-                else { status(&s, "Ничего не выбрано"); }
-            });
-        }
-        {
-            let s = state.clone();
-            btn_cut.connect_clicked(move |_| {
-                let sel = s.borrow().selected.clone();
-                if let Some(p) = sel { s.borrow_mut().clipboard = Some((p, true)); status(&s, "Вырезано в буфер"); }
-                else { status(&s, "Ничего не выбрано"); }
-            });
-        }
         // Paste
         let do_paste: Rc<dyn Fn()> = {
             let s = state.clone();
@@ -612,10 +579,6 @@ fn main() {
                 }
             })
         };
-        {
-            let p = do_paste.clone();
-            btn_paste.connect_clicked(move |_| p());
-        }
         // Trash selected
         let do_trash: Rc<dyn Fn()> = {
             let s = state.clone();
@@ -629,14 +592,10 @@ fn main() {
                 }
             })
         };
-        {
-            let t = do_trash.clone();
-            btn_trash.connect_clicked(move |_| t());
-        }
-        // Empty trash
-        {
+        // Empty trash action
+        let do_emptytrash: Rc<dyn Fn()> = {
             let s = state.clone();
-            btn_clean.connect_clicked(move |_| {
+            Rc::new(move || {
                 let files = trash_dir().join("files");
                 let info = trash_dir().join("info");
                 let mut n = 0;
@@ -652,13 +611,13 @@ fn main() {
                 }
                 status(&s, &format!("Корзина очищена, удалено: {}", n));
                 if s.borrow().current.starts_with(trash_dir()) { refresh(&s); }
-            });
-        }
-        // Properties
-        {
+            })
+        };
+        // Properties action
+        let do_props: Rc<dyn Fn()> = {
             let s = state.clone();
             let w = window.clone();
-            btn_props.connect_clicked(move |_| {
+            Rc::new(move || {
                 let sel = s.borrow().selected.clone();
                 let Some(p) = sel else { status(&s, "Выберите файл"); return };
                 let meta = fs::metadata(&p).ok();
@@ -697,16 +656,102 @@ fn main() {
                 close.connect_clicked(move |_| c.close());
                 child.set_child(Some(&vb));
                 child.present();
-            });
-        }
-        // Open terminal here
-        {
+            })
+        };
+        // Terminal here action
+        let do_term: Rc<dyn Fn()> = {
             let s = state.clone();
-            btn_term.connect_clicked(move |_| {
+            Rc::new(move || {
                 let cur = s.borrow().current.clone();
                 let _ = Command::new("vterminal").current_dir(&cur).spawn();
-            });
+            })
+        };
+        // Right-click context menu
+        {
+            let ctx = Popover::new();
+            ctx.set_parent(&window);
+            let vbox = GtkBox::new(Orientation::Vertical, 2);
+            vbox.set_margin_top(6); vbox.set_margin_bottom(6); vbox.set_margin_start(6); vbox.set_margin_end(6);
+            let make_btn = |label: &str| {
+                let b = Button::with_label(label);
+                b.add_css_class("flat");
+                b.set_halign(Align::Start);
+                b
+            };
+            let b_open = make_btn("Открыть");
+            let b_rename = make_btn("Переименовать");
+            let b_copy = make_btn("Копировать");
+            let b_cut = make_btn("Вырезать");
+            let b_paste = make_btn("Вставить");
+            let b_trash = make_btn("Удалить");
+            let b_props = make_btn("Свойства");
+            let b_newfile = make_btn("Новый файл");
+            let b_term = make_btn("Терминал здесь");
+            let b_newdir = make_btn("Новая папка");
+            let b_empty = make_btn("Очистить корзину");
+            for b in [&b_open, &b_rename, &b_copy, &b_cut, &b_paste, &b_trash, &b_props, &b_newfile, &b_term, &b_newdir, &b_empty] { vbox.append(b); }
+            ctx.set_child(Some(&vbox));
+
+            // wire actions
+            {
+                let s = state.clone();
+                b_open.connect_clicked(move |_| {
+                    let sel = s.borrow().selected.clone();
+                    if let Some(p) = sel { open_path(&s, p); }
+                });
+            }
+            { let r = do_rename.clone(); b_rename.connect_clicked(move |_| r()); }
+            {
+                let s = state.clone();
+                b_copy.connect_clicked(move |_| {
+                    let sel = s.borrow().selected.clone();
+                    if let Some(p) = sel { s.borrow_mut().clipboard = Some((p, false)); status(&s, "Скопировано в буфер"); }
+                });
+            }
+            {
+                let s = state.clone();
+                b_cut.connect_clicked(move |_| {
+                    let sel = s.borrow().selected.clone();
+                    if let Some(p) = sel { s.borrow_mut().clipboard = Some((p, true)); status(&s, "Вырезано в буфер"); }
+                });
+            }
+            { let p = do_paste.clone(); b_paste.connect_clicked(move |_| p()); }
+            { let t = do_trash.clone(); b_trash.connect_clicked(move |_| t()); }
+            { let pr = do_props.clone(); b_props.connect_clicked(move |_| pr()); }
+            { let nf = do_newfile.clone(); b_newfile.connect_clicked(move |_| nf()); }
+            { let tr = do_term.clone(); b_term.connect_clicked(move |_| tr()); }
+            {
+                let s = state.clone();
+                let w = window.clone();
+                b_newdir.connect_clicked(move |_| {
+                    let cur = s.borrow().current.clone();
+                    let s2 = s.clone();
+                    prompt(&w, "Новая папка", "Новая папка", move |name| {
+                        let target = unique_path(&cur, &name);
+                        match fs::create_dir(&target) {
+                            Ok(_) => { status(&s2, &format!("Создана папка: {}", target.display())); refresh(&s2); }
+                            Err(e) => status(&s2, &format!("Ошибка: {}", e)),
+                        }
+                    });
+                });
+            }
+            { let et = do_emptytrash.clone(); b_empty.connect_clicked(move |_| et()); }
+
+            let ctx_clone = ctx.clone();
+            let attach = |target: &Widget| {
+                let gesture = GestureClick::new();
+                gesture.set_button(3);
+                let pop = ctx_clone.clone();
+                gesture.connect_pressed(move |_g, _n, x, y| {
+                    pop.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+                    pop.popup();
+                });
+                target.add_controller(gesture);
+            };
+            attach(&grid.clone().upcast::<Widget>());
+            attach(&list.clone().upcast::<Widget>());
         }
+
         // Keyboard shortcuts
         {
             let s = state.clone();

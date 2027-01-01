@@ -226,6 +226,7 @@ fn main() {
             .title("Notes")
             .default_width(920)
             .default_height(660)
+            .decorated(false)
             .build();
 
         let vbox = GtkBox::new(Orientation::Vertical, 0);

@@ -321,6 +321,7 @@ fn main() {
             .title("Volzhskiy OTA")
             .default_width(980)
             .default_height(700)
+            .decorated(false)
             .build();
 
         let scroll = ScrolledWindow::new();

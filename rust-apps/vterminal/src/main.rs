@@ -214,6 +214,7 @@ fn main() {
             .title("VTerminal")
             .default_width(980)
             .default_height(640)
+            .decorated(false)
             .build();
 
         let vbox = GtkBox::new(Orientation::Vertical, 0);

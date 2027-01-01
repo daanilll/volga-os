@@ -434,6 +434,7 @@ fn main() {
             .title("VolgaOS Settings")
             .default_width(1140)
             .default_height(760)
+            .decorated(false)
             .build();
 
         let root = GtkBox::new(Orientation::Horizontal, 0);
@@ -529,7 +530,7 @@ fn main() {
                     let _ = fs::create_dir_all(PathBuf::from(home()).join(".config/sura-orbit"));
                     let _ = fs::write(&ny_path, format!("{{\"new_year_theme\": {}}}\n", val));
                     set_status(&st, if state { "New Year theme enabled." } else { "New Year theme disabled." });
-                    glib::Propagation::Proceed
+                    gtk4::glib::Propagation::Proceed
                 });
             }
 

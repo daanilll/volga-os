@@ -232,7 +232,7 @@ impl Wm {
         self.conn.change_window_attributes(
             self.root,
             &ChangeWindowAttributesAux::new()
-                .event_mask(EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY),
+                .event_mask(EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY | EventMask::STRUCTURE_NOTIFY),
         )?.check()?;
 
         // EWMH root properties
@@ -1583,6 +1583,27 @@ impl Wm {
         Ok(())
     }
 
+    fn apply_screen_size(&mut self, w: u16, h: u16) -> Res<()> {
+        if w == self.screen_w && h == self.screen_h { return Ok(()); }
+        self.screen_w = w;
+        self.screen_h = h;
+        let _ = self.conn.change_property32(
+            PropMode::REPLACE,
+            self.root,
+            self.atoms.net_workarea,
+            AtomEnum::CARDINAL,
+            &[0, 0, w as u32, h as u32],
+        );
+        for bg in self.backgrounds.clone() {
+            let _ = self.conn.configure_window(
+                bg,
+                &ConfigureWindowAux::new().x(0).y(0).width(w as u32).height(h as u32),
+            );
+        }
+        self.conn.flush()?;
+        Ok(())
+    }
+
     fn handle(&mut self, event: Event) -> Res<()> {
         match event {
             Event::MapRequest(e) => {
@@ -1600,6 +1621,27 @@ impl Wm {
                 }
             }
             Event::ButtonPress(e) => {
+                if e.detail == 1 && e.state.contains(KeyButMask::MOD1) {
+                    if let Some(idx) = self.idx_of(e.event) {
+                        let w = self.windows[idx].clone();
+                        self.activate(Some(w.client))?;
+                        let (fx, fy, _, _) = self.frame_geom(w.frame)?;
+                        let off_x = (e.root_x as i16).wrapping_sub(fx);
+                        let off_y = (e.root_y as i16).wrapping_sub(fy);
+                        self.drag = Some(Drag { client: w.client, off_x, off_y });
+                        let _ = self.conn.grab_pointer(
+                            false,
+                            e.event,
+                            EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION,
+                            GrabMode::ASYNC,
+                            GrabMode::ASYNC,
+                            NONE,
+                            NONE,
+                            CURRENT_TIME,
+                        );
+                        return Ok(());
+                    }
+                }
                 if self.idx_by_titlebar(e.event).is_some() {
                     if e.detail == 1 {
                         let idx = self.idx_by_titlebar(e.event).unwrap();
@@ -1768,6 +1810,11 @@ impl Wm {
                     }
                 }
             }
+            Event::ConfigureNotify(e) => {
+                if e.window == self.root {
+                    let _ = self.apply_screen_size(e.width, e.height);
+                }
+            }
             Event::ClientMessage(e) => {
                 self.on_client_message(&e)?;
             }
@@ -1829,16 +1876,28 @@ fn main() -> Res<()> {
     eprintln!("sura-wm: started on display {}", std::env::var("DISPLAY").unwrap_or_default());
 
     loop {
-        match wm.conn.wait_for_event() {
-            Ok(event) => {
+        match wm.conn.poll_for_event() {
+            Ok(Some(event)) => {
                 if let Err(e) = wm.handle(event) {
                     eprintln!("sura-wm: event error: {}", e);
                 }
+            }
+            Ok(None) => {
+                std::thread::sleep(Duration::from_millis(50));
             }
             Err(e) => {
                 eprintln!("sura-wm: connection error: {}", e);
                 break;
             }
+        }
+        let new_size = wm
+            .conn
+            .get_geometry(wm.root)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|g| (g.width, g.height));
+        if let Some((w, h)) = new_size {
+            let _ = wm.apply_screen_size(w, h);
         }
     }
     Ok(())
