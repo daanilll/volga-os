@@ -49,4 +49,4 @@ qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 \
 
 ## SHA256
 
-- `volga-os-1.0-beta-lada-amd64.hybrid.iso`: `67f3a62377e3ad4f405ed2bf9a6da11f547da8c69e94c3609f6388a558f1a050`
+- `volga-os-1.0-beta-lada-amd64.hybrid.iso`: `781eb4cfadf225a2204643827f5768c1c23002b86e86d6b1349e6fb73dd835e4`

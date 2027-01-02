@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window,
+    Atom, AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, MapState, Window,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::CURRENT_TIME;
@@ -610,6 +610,7 @@ pub fn windows_json() -> String {
     let net_current_desktop = intern(&conn, "_NET_CURRENT_DESKTOP");
     let net_number_of_desktops = intern(&conn, "_NET_NUMBER_OF_DESKTOPS");
     let net_wm_name = intern(&conn, "_NET_WM_NAME");
+    let net_wm_desktop = intern(&conn, "_NET_WM_DESKTOP");
     let utf8 = intern(&conn, "UTF8_STRING");
 
     let client_ids = get_u32(&conn, root, net_client_list, AtomEnum::WINDOW);
@@ -636,12 +637,45 @@ pub fn windows_json() -> String {
         if title_l.starts_with("sura-desktop") || class.contains("sura-shell") {
             continue;
         }
+        // Only report mapped windows on the current desktop.
+        let viewable = conn
+            .get_window_attributes(wid)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|a| a.map_state == MapState::VIEWABLE)
+            .unwrap_or(false);
+        if !viewable {
+            continue;
+        }
+        let win_desktop = get_u32(&conn, wid, net_wm_desktop, AtomEnum::CARDINAL)
+            .first()
+            .copied()
+            .unwrap_or(desktop);
+        if win_desktop != 0xFFFF_FFFF && win_desktop != desktop {
+            continue;
+        }
         let app = match_app(&apps, &class, &title);
-        let (x, y, w, h) = conn.get_geometry(wid)
+        let geom = conn
+            .get_geometry(wid)
+            .ok()
+            .and_then(|r| r.reply().ok());
+        let (gw, gh) = geom
+            .map(|g| (g.width as i32, g.height as i32))
+            .unwrap_or((0, 0));
+        // Client coordinates are relative to its WM frame; translate to root.
+        let (cx, cy) = conn
+            .translate_coordinates(wid, root, 0, 0)
             .ok()
             .and_then(|r| r.reply().ok())
-            .map(|g| (g.x as i32, g.y as i32, g.width as i32, g.height as i32))
-            .unwrap_or((0, 0, 0, 0));
+            .map(|c| (c.dst_x as i32, c.dst_y as i32))
+            .unwrap_or_else(|| {
+                geom.map(|g| (g.x as i32, g.y as i32)).unwrap_or((0, 0))
+            });
+        // Frame top-left sits 1px left and 29px (TITLE_H + 1) above the client.
+        let x = (cx - 1).max(0);
+        let y = (cy - 29).max(0);
+        let w = gw + 2;
+        let h = gh + 30;
         windows.push(json!({
             "id": wid,
             "title": title,

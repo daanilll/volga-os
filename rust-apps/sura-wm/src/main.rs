@@ -1,5 +1,5 @@
 // Sura WM — lightweight reparenting X11 window manager for VolgaOS / Sura UI
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
@@ -186,6 +186,8 @@ struct Wm {
     drag: Option<Drag>,
     resize: Option<Resize>,
     csd_saved: HashMap<Window, (i16, i16, u16, u16)>,
+    shape_cache: HashMap<Window, (u16, u16)>,
+    pending_events: VecDeque<Event>,
     csd_maximized: HashSet<Window>,
     last_click: Option<(Window, Instant)>,
     super_press: Option<Instant>,
@@ -892,9 +894,13 @@ impl Wm {
         Ok(())
     }
 
-    fn apply_rounded_shape(&self, frame: Window, fw: u16, fh: u16) {
+    fn apply_rounded_shape(&mut self, frame: Window, fw: u16, fh: u16) {
         use x11rb::protocol::shape::{self as xshape, SK, SO};
         use x11rb::protocol::xproto::Rectangle;
+        if self.shape_cache.get(&frame) == Some(&(fw, fh)) {
+            return;
+        }
+        self.shape_cache.insert(frame, (fw, fh));
         let radius: usize = 12;
         if fw < (radius as u16 * 2) || fh < (radius as u16 * 2) {
             return;
@@ -957,6 +963,22 @@ impl Wm {
     }
 
     fn is_csd(&self, client: Window) -> bool {
+        // Our own apps always use the compact WM graphite titlebar, even if
+        // they advertise CSD or _GTK_FRAME_EXTENTS.
+        let cls = self.window_class(client).to_lowercase();
+        let title_l = self.window_title(client).to_lowercase();
+        let forced = [
+            "volga-files",
+            "volga-settings",
+            "volga-installer",
+            "v_ups",
+            "vterminal",
+            "volga-notes",
+            "volga-monitor",
+        ];
+        if forced.iter().any(|n| cls.contains(n) || title_l.contains(n)) {
+            return false;
+        }
         if let Ok(a) = self.conn.intern_atom(false, b"_GTK_FRAME_EXTENTS") {
             if let Ok(r) = a.reply() {
                 if let Ok(p) = self.conn.get_property(false, client, r.atom, AtomEnum::ANY, 0, 4) {
@@ -1369,8 +1391,7 @@ impl Wm {
                         .width(sw as u32)
                         .height(sh as u32),
                 )?;
-                self.apply_rounded_shape(w.frame, sw, sh);
-                self.layout_frame(idx)?;
+                    self.layout_frame(idx)?;
             }
         } else {
             self.windows[idx].saved = Some((fx, fy, fw, fh));
@@ -1384,7 +1405,6 @@ impl Wm {
                     .width(self.screen_w as u32)
                     .height(wh as u32),
             )?;
-            self.apply_rounded_shape(w.frame, self.screen_w, wh);
             self.layout_frame(idx)?;
         }
         let _ = self.update_wm_state(idx);
@@ -1417,7 +1437,6 @@ impl Wm {
                 .width(nw as u32)
                 .height(nh as u32),
         )?;
-        self.apply_rounded_shape(w.frame, nw, nh);
         self.layout_frame(idx)?;
         let _ = self.update_wm_state(idx);
         self.conn.flush()?;
@@ -1502,6 +1521,7 @@ impl Wm {
                 let _ = self.activate(None);
             }
         }
+        self.shape_cache.remove(&w.frame);
         let _ = self.conn.destroy_window(w.frame);
         let _ = self.update_client_list();
         self.redraw_all()?;
@@ -1549,7 +1569,6 @@ impl Wm {
                     .width(fw as u32)
                     .height(fh as u32),
             )?;
-            self.apply_rounded_shape(w.frame, fw, fh);
             self.layout_frame(idx)?;
             let _ = self.update_wm_state(idx);
             self.conn.flush()?;
@@ -2116,10 +2135,22 @@ impl Wm {
                     }
                 }
                 if let Some(d) = self.drag {
+                    // Event compression: drain all queued MotionNotify events and
+                    // move the frame once to the latest pointer position.
+                    let (mut rx, mut ry) = (e.root_x, e.root_y);
+                    while let Ok(Some(ev)) = self.conn.poll_for_event() {
+                        match ev {
+                            Event::MotionNotify(m) => {
+                                rx = m.root_x;
+                                ry = m.root_y;
+                            }
+                            other => self.pending_events.push_back(other),
+                        }
+                    }
                     if let Some(idx) = self.idx_of(d.client) {
                         let frame = self.windows[idx].frame;
-                        let nx = (e.root_x as i16).wrapping_sub(d.off_x);
-                        let ny = (e.root_y as i16).wrapping_sub(d.off_y);
+                        let nx = (rx as i16).wrapping_sub(d.off_x);
+                        let ny = (ry as i16).wrapping_sub(d.off_y);
                         let _ = self.conn.configure_window(
                             frame,
                             &ConfigureWindowAux::new().x(nx as i32).y(ny as i32),
@@ -2160,7 +2191,6 @@ impl Wm {
                                 .width(w as u32)
                                 .height(h as u32),
                         );
-                        self.apply_rounded_shape(frame, w as u16, h as u16);
                         self.windows[idx].maximized = false;
                         self.windows[idx].saved = None;
                         let _ = self.layout_frame(idx);
@@ -2204,6 +2234,12 @@ impl Wm {
             Event::ConfigureNotify(e) => {
                 if e.window == self.root {
                     let _ = self.apply_screen_size(e.width, e.height);
+                } else if let Some(idx) = self.windows.iter().position(|w| w.frame == e.window || w.client == e.window) {
+                    // Only a real size change applies the rounded shape; moves keep it.
+                    let is_frame = self.windows[idx].frame == e.window;
+                    if is_frame {
+                        self.apply_rounded_shape(e.window, e.width, e.height);
+                    }
                 }
             }
             Event::ClientMessage(e) => {
@@ -2258,6 +2294,8 @@ fn main() -> Res<()> {
         resize: None,
         csd_saved: HashMap::new(),
         csd_maximized: HashSet::new(),
+        shape_cache: HashMap::new(),
+        pending_events: VecDeque::new(),
         last_click: None,
         super_press: None,
         super_used: false,
@@ -2278,18 +2316,24 @@ fn main() -> Res<()> {
     eprintln!("sura-wm: started on display {}", std::env::var("DISPLAY").unwrap_or_default());
 
     loop {
-        match wm.conn.poll_for_event() {
-            Ok(Some(event)) => {
-                if let Err(e) = wm.handle(event) {
-                    eprintln!("sura-wm: event error: {}", e);
+        if let Some(event) = wm.pending_events.pop_front() {
+            if let Err(e) = wm.handle(event) {
+                eprintln!("sura-wm: event error: {}", e);
+            }
+        } else {
+            match wm.conn.poll_for_event() {
+                Ok(Some(event)) => {
+                    if let Err(e) = wm.handle(event) {
+                        eprintln!("sura-wm: event error: {}", e);
+                    }
                 }
-            }
-            Ok(None) => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(e) => {
-                eprintln!("sura-wm: connection error: {}", e);
-                break;
+                Ok(None) => {
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+                Err(e) => {
+                    eprintln!("sura-wm: connection error: {}", e);
+                    break;
+                }
             }
         }
         let new_size = wm
