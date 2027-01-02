@@ -613,7 +613,23 @@ pub fn windows_json() -> String {
     let net_wm_desktop = intern(&conn, "_NET_WM_DESKTOP");
     let utf8 = intern(&conn, "UTF8_STRING");
 
-    let client_ids = get_u32(&conn, root, net_client_list, AtomEnum::WINDOW);
+    let mut client_ids = get_u32(&conn, root, net_client_list, AtomEnum::WINDOW);
+    // Some GTK4 windows map without MapRequest and never reach _NET_CLIENT_LIST.
+    // Add visible top-level windows (with a title or WM_CLASS) as a fallback.
+    if let Ok(tree) = conn.query_tree(root).ok().and_then(|c| c.reply().ok()) {
+        for w in tree.children {
+            if client_ids.contains(&w) { continue; }
+            let attrs = conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok());
+            if attrs.map(|a| a.map_state == MapState::VIEWABLE && !a.override_redirect) != Some(true) {
+                continue;
+            }
+            let t = title_of(&conn, w, net_wm_name, utf8);
+            let cls = wm_class_of(&conn, w);
+            if t.is_empty() && cls.is_empty() { continue; }
+            if t.to_lowercase().starts_with("sura-desktop") || cls.contains("sura-shell") { continue; }
+            client_ids.push(w);
+        }
+    }
     let active = get_u32(&conn, root, net_active_window, AtomEnum::WINDOW)
         .first()
         .copied()
@@ -671,11 +687,19 @@ pub fn windows_json() -> String {
             .unwrap_or_else(|| {
                 geom.map(|g| (g.x as i32, g.y as i32)).unwrap_or((0, 0))
             });
-        // Frame top-left sits 1px left and 29px (TITLE_H + 1) above the client.
-        let x = (cx - 1).max(0);
-        let y = (cy - 29).max(0);
-        let w = gw + 2;
-        let h = gh + 30;
+        // CSD clients are not reparented, so their top edge is the client top.
+        let parent = conn
+            .query_tree(wid)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|t| t.parent)
+            .unwrap_or(root);
+        let (x, y, w, h) = if parent == root {
+            (cx.max(0), cy.max(0), gw, gh)
+        } else {
+            // Frame top-left sits 1px left and 29px (TITLE_H + 1) above the client.
+            ((cx - 1).max(0), (cy - 29).max(0), gw + 2, gh + 30)
+        };
         windows.push(json!({
             "id": wid,
             "title": title,

@@ -189,6 +189,7 @@ struct Wm {
     shape_cache: HashMap<Window, (u16, u16)>,
     pending_events: VecDeque<Event>,
     csd_maximized: HashSet<Window>,
+    csd_clients: Vec<Window>,
     last_click: Option<(Window, Instant)>,
     super_press: Option<Instant>,
     super_used: bool,
@@ -655,7 +656,10 @@ impl Wm {
     }
 
     fn update_client_list(&mut self) -> Res<()> {
-        let list: Vec<Window> = self.windows.iter().map(|w| w.client).collect();
+        let mut list: Vec<Window> = self.windows.iter().map(|w| w.client).collect();
+        for &c in &self.csd_clients {
+            if !list.contains(&c) { list.push(c); }
+        }
         self.conn.change_property32(
             PropMode::REPLACE,
             self.root,
@@ -705,6 +709,7 @@ impl Wm {
                 w,
                 &ConfigureWindowAux::new().stack_mode(StackMode::BELOW),
             );
+            let _ = self.conn.configure_window(w, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
         }
     }
 
@@ -1061,6 +1066,11 @@ impl Wm {
                 }
             }
             let _ = self.conn.map_window(client);
+            // Mapping raises a window above its siblings, so lower the desktop
+            // again right after mapping. It must never cover apps or panels.
+            if is_desktop {
+                let _ = self.conn.configure_window(client, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
+            }
             self.conn.flush()?;
             return Ok(());
         }
@@ -1120,6 +1130,10 @@ impl Wm {
                     .height(nh as u32),
             );
             let _ = self.conn.map_window(client);
+            if !self.csd_clients.contains(&client) {
+                self.csd_clients.push(client);
+            }
+            let _ = self.update_client_list();
             self.conn.flush()?;
             return Ok(());
         }
@@ -1281,12 +1295,10 @@ impl Wm {
                 self.active = Some(c);
                 let frame = self.windows[idx].frame;
                 let _ = self.conn.configure_window(
-                    frame,
-                    &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
-                );
-                let _ = self
-                    .conn
-                    .set_input_focus(InputFocus::PARENT, c, CURRENT_TIME);
+            frame,
+            &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
+        );
+                let _ = self.conn.set_input_focus(InputFocus::PARENT, c, CURRENT_TIME);
                 let _ = self.conn.change_property32(
                     PropMode::REPLACE,
                     self.root,
@@ -1575,6 +1587,20 @@ impl Wm {
             return Ok(());
         }
         // Unmanaged window (dock / desktop / override-redirect-like): honor request.
+        // The fullscreen desktop stays glued to the screen bottom of the stack.
+        if self.backgrounds.contains(&win) {
+            let _ = self.conn.configure_window(
+                win,
+                &ConfigureWindowAux::new()
+                    .x(0)
+                    .y(0)
+                    .width(self.screen_w as u32)
+                    .height(self.screen_h as u32),
+            );
+            let _ = self.conn.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
+            self.conn.flush()?;
+            return Ok(());
+        }
         let mut aux = ConfigureWindowAux::new();
         let mask = e.value_mask;
         if mask.contains(ConfigWindow::X) {
@@ -2027,6 +2053,11 @@ impl Wm {
                 } else {
                     self.overlays.retain(|&w| w != e.window);
                     self.backgrounds.retain(|&w| w != e.window);
+                    let had_csd = self.csd_clients.contains(&e.window);
+                    self.csd_clients.retain(|&w| w != e.window);
+                    self.csd_saved.remove(&e.window);
+                    self.csd_maximized.remove(&e.window);
+                    if had_csd { let _ = self.update_client_list(); }
                 }
             }
             Event::ButtonPress(e) => {
@@ -2120,6 +2151,11 @@ impl Wm {
                     }
                 } else if self.idx_of(e.event).is_some() {
                     let _ = self.activate(Some(e.event));
+                } else if self.backgrounds.contains(&e.event) {
+                    // Clicks on the desktop shell must not focus it or raise it.
+                    let _ = self.conn.configure_window(e.event, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
+                    let _ = self.conn.set_input_focus(InputFocus::POINTER_ROOT, self.root, CURRENT_TIME);
+                    let _ = self.conn.flush();
                 }
             }
             Event::MotionNotify(e) => {
@@ -2231,9 +2267,18 @@ impl Wm {
                     }
                 }
             }
+            Event::MapNotify(e) => {
+                if self.backgrounds.contains(&e.window) {
+                    let _ = self.conn.configure_window(e.window, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
+                    let _ = self.conn.flush();
+                }
+            }
             Event::ConfigureNotify(e) => {
                 if e.window == self.root {
                     let _ = self.apply_screen_size(e.width, e.height);
+                } else if self.backgrounds.contains(&e.window) {
+                    let _ = self.conn.configure_window(e.window, &ConfigureWindowAux::new().stack_mode(StackMode::BELOW));
+                    let _ = self.conn.flush();
                 } else if let Some(idx) = self.windows.iter().position(|w| w.frame == e.window || w.client == e.window) {
                     // Only a real size change applies the rounded shape; moves keep it.
                     let is_frame = self.windows[idx].frame == e.window;
@@ -2294,6 +2339,7 @@ fn main() -> Res<()> {
         resize: None,
         csd_saved: HashMap::new(),
         csd_maximized: HashSet::new(),
+        csd_clients: Vec::new(),
         shape_cache: HashMap::new(),
         pending_events: VecDeque::new(),
         last_click: None,

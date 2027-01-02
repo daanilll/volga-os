@@ -76,6 +76,8 @@ fn main() {
     window.set_skip_taskbar_hint(true);
     window.set_skip_pager_hint(true);
     window.set_keep_below(true);
+    window.set_accept_focus(false);
+    window.set_focus_on_map(false);
 
     window.add(&webview);
 

@@ -41,7 +41,10 @@ if (logo_h < 64) { logo_h = 64; }
 gap = Math.Int(logo_h * 0.14);
 
 logo.image = Image("logo.png").Scale(logo_h, logo_h);
-title.image = Image.Text("VolgaOS", 0.95, 0.98, 1.0, "DejaVu Sans Bold 36");
+# Use the PNG wordmark image; Image.Text needs a font that may be missing in the initramfs.
+title_h_px = Math.Int(logo_h * 0.58);
+if (title_h_px < 1) { title_h_px = 1; }
+title.image = Image("title.png").Scale(Math.Int(title_h_px * 401 / 97), title_h_px);
 title_h = title.image.GetHeight();
 
 logo_w = logo.image.GetWidth();

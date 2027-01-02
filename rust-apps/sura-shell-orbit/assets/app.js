@@ -888,7 +888,7 @@ function init() {
   renderCapsuleWindows();
   requestWindows();
   requestSystem();
-  setInterval(requestWindows, 250);
+  setInterval(requestWindows, 800);
   setInterval(requestSystem, 12000);
   setInterval(pollFlags, 700);
 }
@@ -896,6 +896,11 @@ function init() {
 window.addEventListener('DOMContentLoaded', init);
 
 /* ---------- New Year snow ---------- */
+/* Adapted from lightweight MIT Canvas snow accumulators:
+ *   Jayasurya-JK/snowpile      (per-column depth array, drift limit, settle)
+ *   Yvsleyen00941/frostline-snow (surface collision, spill, delta time)
+ * Snow settles in columns on the top edge of each window frame from
+ * _NET_CLIENT_LIST coordinates and slides off when a window moves. */
 (function () {
   if (!window.SURA_NEWYEAR) return;
   document.body.classList.add('ny');
@@ -906,183 +911,214 @@ window.addEventListener('DOMContentLoaded', init);
   });
   var canvas = document.getElementById('snow');
   if (!canvas) return;
-  var ctx = canvas.getContext('2d');
+  var ctx = canvas.getContext('2d', { alpha: true });
   var W = 0, H = 0;
-  function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
   resize();
   window.addEventListener('resize', resize);
 
+  var STEP = 3;              // width of one pile column, px
+  var MAX_H = 14;            // max pile height, px
+  var FLAKE_COUNT = 86;      // bounded count for 2 GB / software rendering
+  var piles = {};            // window id -> { x, y, w, depth[] }
+  var ledges = [];
   var flakes = [];
-  for (var i = 0; i < 160; i++) {
-    flakes.push({ x: Math.random()*W, y: Math.random()*H, r: 1 + Math.random()*2.4, v: 0.6 + Math.random()*1.6, d: Math.random()*Math.PI*2, sway: 0.4 + Math.random()*0.6 });
+  var shed = [];
+
+  function newFlake(y) {
+    var r = 0.7 + Math.random() * 1.8;
+    return {
+      x: Math.random() * W,
+      y: y,
+      r: r,
+      fall: 26 + r * 20,
+      phase: Math.random() * 6.28,
+      sway: 8 + Math.random() * 14
+    };
   }
+  for (var i = 0; i < FLAKE_COUNT; i++) flakes.push(newFlake(Math.random() * H));
 
-  // Snow piles on the upper edge of every open window (coordinates from WM).
-  var piles = {};
-  var pileList = [];
-  var shedParts = [];
-  var MAX_H = 16;
-
+  // Drift shape: higher in the middle, tapered at window edges.
+  function limit(j, n) {
+    var x = j * STEP;
+    var drift = 0.74 + 0.17 * Math.sin(x * 0.045) + 0.09 * Math.sin(x * 0.13 + 2);
+    var end = Math.min(1, (Math.min(j, n - 1 - j) + 0.5) * STEP / 16);
+    return MAX_H * drift * Math.sqrt(end);
+  }
+  function resample(old, n) {
+    var next = new Float32Array(n);
+    if (old) for (var i = 0; i < n; i++) next[i] = old[Math.floor((i * old.length) / n)];
+    return next;
+  }
+  function hasSnow(p) {
+    for (var c = 0; c < p.depth.length; c++) if (p.depth[c] > 0.4) return true;
+    return false;
+  }
   function spawnShed(p, strength) {
-    var n = Math.max(4, Math.min(26, Math.round(p.w / 16)));
+    var n = Math.max(5, Math.min(22, Math.round(p.w / 18)));
     for (var k = 0; k < n; k++) {
-      shedParts.push({
-        x: p.x + Math.random() * p.w,
-        y: p.y - Math.random() * Math.max(2, p.h),
-        vx: (Math.random() - 0.5) * (0.6 + strength * 0.15),
-        vy: -0.4 - Math.random() * 1.2 * strength,
-        r: 0.8 + Math.random() * 2.0,
-        a: 0.85 + Math.random() * 0.15,
-        life: 35 + Math.random() * 45
+      var ci = Math.floor(Math.random() * p.depth.length);
+      shed.push({
+        x: p.x + ci * STEP + Math.random() * STEP,
+        y: p.y - p.depth[ci] - Math.random() * 3,
+        vx: (Math.random() - 0.5) * (30 + strength * 45),
+        vy: -18 - Math.random() * 55 * strength,
+        r: 0.8 + Math.random() * 1.8,
+        a: 0.85,
+        life: 0.75
       });
     }
+    if (shed.length > 220) shed.splice(0, shed.length - 220);
   }
 
+  // Sync pile surfaces with the window list (updated by getWindows every 800 ms).
   function syncWindows() {
     var wins = (window.state && window.state.windows) || [];
     var seen = {};
     for (var i = 0; i < wins.length; i++) {
       var w = wins[i];
-      if (!w || !w.id || !w.w || !w.h || w.w < 40) continue;
+      if (!w || !w.id || !w.w || w.w < 40) continue;
       var id = String(w.id);
       seen[id] = true;
       var p = piles[id];
       if (!p) {
-        piles[id] = { id: id, x: w.x, y: w.y, w: w.w, h: 0, target: 0, seed: Math.random() * 1000 };
+        piles[id] = {
+          id: id, x: w.x, y: w.y, w: w.w,
+          depth: new Float32Array(Math.max(1, Math.floor(w.w / STEP)))
+        };
       } else {
         var moved = Math.abs(p.x - w.x) > 1 || Math.abs(p.y - w.y) > 1;
         var resized = Math.abs(p.w - w.w) > 1;
-        if (moved && p.target > 0.2) {
-          spawnShed(p, 1.6);
-          p.target = 0;
-          p.h = 0;
+        if (moved || resized) {
+          if (hasSnow(p)) spawnShed(p, moved ? 1.5 : 1.0);
+          p.depth.fill(0);
         }
-        if (resized && p.target > 0.2) {
-          spawnShed(p, 1.0);
-          p.target = Math.min(p.target, 3);
-        }
-        p.x = w.x; p.y = w.y; p.w = w.w;
+        p.x = w.x;
+        p.y = w.y;
+        p.w = w.w;
+        var n = Math.max(1, Math.floor(w.w / STEP));
+        if (p.depth.length !== n) p.depth = resample(p.depth, n);
       }
     }
-    for (var id2 in piles) {
-      if (!seen[id2]) {
-        if (piles[id2].target > 0.2) spawnShed(piles[id2], 1.3);
-        delete piles[id2];
+    for (var oldId in piles) {
+      if (!seen[oldId]) {
+        if (hasSnow(piles[oldId])) spawnShed(piles[oldId], 1.2);
+        delete piles[oldId];
       }
     }
-    pileList = [];
-    for (var pid in piles) pileList.push(piles[pid]);
+    ledges = [];
+    for (var pid in piles) ledges.push(piles[pid]);
   }
-  setInterval(syncWindows, 220);
-  if (window.state && window.state.windows && window.state.windows.length) syncWindows();
+  syncWindows();
+  setInterval(syncWindows, 800);
 
-  // Shake detection: rapid horizontal mouse movement sheds snow from all piles.
-  var lastX = null, lastT = 0;
-  window.addEventListener('mousemove', function (e) {
-    var now = Date.now();
-    if (lastX !== null) {
-      var dt = now - lastT;
-      if (dt > 0 && dt < 80) {
-        var speed = Math.abs(e.clientX - lastX) / dt;
-        if (speed > 2.5) {
-          pileList.forEach(function (p) {
-            if (p.target > 0.2) spawnShed(p, 1.2);
-            p.target = 0; p.h = 0;
-          });
-        }
-      }
+  function deposit(ledge, i, amount) {
+    var d = ledge.depth;
+    for (var k = -3; k <= 3; k++) {
+      var j = i + k;
+      if (j < 0 || j >= d.length) continue;
+      d[j] = Math.min(limit(j, d.length), d[j] + amount * (1 - Math.abs(k) / 4));
     }
-    lastX = e.clientX; lastT = now;
-  });
+  }
+  function landing(x, y0, y1) {
+    for (var k = 0; k < ledges.length; k++) {
+      var l = ledges[k];
+      var i = Math.floor((x - l.x) / STEP);
+      if (i < 0 || i >= l.depth.length) continue;
+      var top = l.y - l.depth[i];
+      if (y0 <= top && y1 >= top) return { l: l, i: i };
+    }
+    return null;
+  }
 
-  function drawPile(p) {
-    if (p.h < 0.25) return;
-    var x = p.x, y = p.y, w = p.w, h = p.h;
-    var base = ctx.createLinearGradient(0, y - h, 0, y + 2);
-    base.addColorStop(0, 'rgba(245, 251, 255, 0.94)');
-    base.addColorStop(0.65, 'rgba(222, 239, 252, 0.88)');
-    base.addColorStop(1, 'rgba(186, 216, 240, 0.34)');
-    ctx.fillStyle = base;
+  function drawPile(l) {
+    var d = l.depth, n = d.length;
+    var first = -1, last = -1;
+    for (var i = 0; i < n; i++) if (d[i] >= 0.4) { first = i; break; }
+    if (first < 0) return;
+    for (var j = n - 1; j >= 0; j--) if (d[j] >= 0.4) { last = j; break; }
+    var x = l.x, y = l.y;
+    var grad = ctx.createLinearGradient(0, y - MAX_H, 0, y + 2);
+    grad.addColorStop(0, 'rgba(245, 251, 255, 0.95)');
+    grad.addColorStop(0.65, 'rgba(222, 239, 252, 0.9)');
+    grad.addColorStop(1, 'rgba(186, 216, 240, 0.35)');
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    var n = Math.max(1, Math.round(w / 14));
-    for (var i = 0; i <= n; i++) {
-      var t = i / n;
-      var px = x + t * w;
-      var edge = Math.sin(Math.PI * t);
-      var drift = 0.72 + 0.28 * Math.sin(p.seed + t * Math.PI * 2.6) * Math.sin(Math.PI * t);
-      var ph = h * (0.35 + 0.65 * edge) * drift;
-      var cx = x + (i - 0.5) * (w / n);
-      ctx.quadraticCurveTo(cx, y - ph, px, y - ph * 0.55);
+    ctx.moveTo(x + first * STEP, y + 1.5);
+    var px = x + first * STEP + STEP / 2;
+    var py = y - d[first];
+    ctx.lineTo(px, y + 1.5);
+    ctx.lineTo(px, py);
+    for (var c = first + 1; c <= last; c++) {
+      var nx = x + c * STEP + STEP / 2;
+      var ny = y - d[c];
+      ctx.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2);
+      px = nx;
+      py = ny;
     }
-    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + Math.min(l.w, (last + 1) * STEP), y + 1.5);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    for (var s = 0; s < n; s++) {
-      if ((s + Math.floor(p.seed)) % 3 !== 0) continue;
-      ctx.beginPath();
-      ctx.arc(x + ((s + 0.5) / n) * w, y - h * 0.35, 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
-  function draw() {
+  var last = performance.now();
+  function draw(now) {
+    var dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
     ctx.clearRect(0, 0, W, H);
-    pileList.forEach(function (p) {
-      if (p.target > p.h) p.h += (p.target - p.h) * 0.08;
-      else p.h += (p.target - p.h) * 0.05;
-      if (p.h < 0.02) p.h = 0;
-      drawPile(p);
-    });
-    for (var s = shedParts.length - 1; s >= 0; s--) {
-      var q = shedParts[s];
-      q.vy += 0.09;
-      q.x += q.vx;
-      q.y += q.vy;
-      q.life -= 1;
+
+    for (var k = 0; k < ledges.length; k++) {
+      var l = ledges[k], d = l.depth;
+      // Gentle settling so piles look rounded, as in snowpile.js.
+      for (var i = 1; i < d.length - 1; i++) {
+        d[i] += ((d[i - 1] + d[i + 1]) / 2 - d[i]) * 0.06;
+      }
+      drawPile(l);
+    }
+
+    var wind = Math.sin(now * 0.00013) * 8 + Math.sin(now * 0.00005) * 6;
+    ctx.fillStyle = 'rgba(240, 248, 255, 0.92)';
+    for (var f = 0; f < flakes.length; f++) {
+      var fl = flakes[f], y0 = fl.y;
+      fl.phase += dt * 1.2;
+      fl.y += fl.fall * dt;
+      fl.x += (wind + Math.cos(fl.phase) * fl.sway) * dt;
+      if (fl.x < -10) fl.x = W + 8;
+      else if (fl.x > W + 10) fl.x = -8;
+      var hit = landing(fl.x, y0, fl.y);
+      if (hit) {
+        deposit(hit.l, hit.i, fl.r * 1.5);
+        flakes[f] = newFlake(-4 - Math.random() * 20);
+        continue;
+      }
+      if (fl.y > H + 4) {
+        flakes[f] = newFlake(-4 - Math.random() * 20);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (var s = shed.length - 1; s >= 0; s--) {
+      var q = shed[s];
+      q.vy += 260 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.life -= dt;
       q.a *= 0.985;
-      if (q.life <= 0 || q.y > H + 8) { shedParts.splice(s, 1); continue; }
+      if (q.life <= 0 || q.y > H + 8) { shed.splice(s, 1); continue; }
       ctx.fillStyle = 'rgba(242, 250, 255, ' + q.a.toFixed(3) + ')';
       ctx.beginPath();
       ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(240, 248, 255, 0.9)';
-    for (var f = 0; f < flakes.length; f++) {
-      var fl = flakes[f];
-      ctx.beginPath();
-      ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
-      ctx.fill();
-      var prevY = fl.y;
-      fl.y += fl.v;
-      fl.x += Math.sin(fl.d) * fl.sway;
-      fl.d += 0.01;
-      if (fl.x < -10) fl.x = W + 8;
-      if (fl.x > W + 10) fl.x = -8;
-      for (var i = 0; i < pileList.length; i++) {
-        var p = pileList[i];
-        if (fl.x < p.x - 2 || fl.x > p.x + p.w + 2) continue;
-        var t = Math.min(1, Math.max(0, (fl.x - p.x) / Math.max(1, p.w)));
-        var topY = p.y - p.h * (0.35 + 0.65 * Math.sin(Math.PI * t));
-        if (prevY <= topY + 1 && fl.y >= topY - 1) {
-          p.target = Math.min(MAX_H, p.target + 0.12 + fl.r * 0.05);
-          fl.y = -8 - Math.random() * 60;
-          fl.x = Math.random() * W;
-          break;
-        }
-        if (fl.x >= p.x && fl.x <= p.x + p.w && fl.y >= p.y - 1 && fl.y <= p.y + 2) {
-          p.target = Math.min(MAX_H, p.target + 0.08);
-          fl.y = -8 - Math.random() * 60;
-          fl.x = Math.random() * W;
-          break;
-        }
-      }
-      if (fl.y > H) { fl.y = -5; fl.x = Math.random()*W; }
-    }
     requestAnimationFrame(draw);
   }
-  draw();
+  requestAnimationFrame(draw);
 })();
 
 /* ---------- Extra desktop features (polling + UI) ---------- */

@@ -1065,7 +1065,7 @@ dependencies = [
 
 [[package]]
 name = "sura-shell-orbit"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "base64",
  "gdk",
@@ -1083,7 +1083,7 @@ version = "1.0.0"
 
 [[package]]
 name = "sura-wm"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "cairo-rs 0.22.11",
  "gdk-pixbuf 0.22.11",
